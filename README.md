@@ -90,3 +90,11 @@ Seed data lives in `server/src/seed.ts`. At runtime the API persists to `data/le
 Production is a single Node process that serves the built client and stores data in SQLite. Copy `.env.example` to `.env`, set a strong `ADMIN_PASSWORD` and `SESSION_SECRET`, and keep `SEED_DEMO_USERS=false`.
 
 **Free and cheap options** (Oracle Always Free VM, Cloudflare Tunnel, Fly.io, Render) with copy-paste steps are in [`DEPLOY.md`](DEPLOY.md). The one-command path on a VM is `docker compose up -d --build`.
+
+## Backups
+
+The server writes a verified copy of the database to `DATA_DIR/backups` (named `league-YYYYMMDD-HHMMSS.db`, UTC) at startup if the newest one is over 24 hours old, then checks hourly. The newest 14 are kept. Settings: `BACKUP_DIR`, `BACKUP_KEEP`, `BACKUP_DISABLED=true`.
+
+These copies live on the same disk as the database, so they protect against bad data, bad deploys and corruption, not against losing the disk. Keep an off-site copy too (planned with the Postgres move).
+
+To restore: stop the app, copy a backup over `DATA_DIR/league.db`, delete any `league.db-wal` and `league.db-shm` next to it, start the app.

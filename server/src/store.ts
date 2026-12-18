@@ -777,6 +777,16 @@ export class LeagueStore {
   }
 
   /** Close the SQLite connection. Safe to call more than once. */
+  /** True when this store is backed by a file (not the in-memory test DB). */
+  get isFileBacked(): boolean {
+    return this.db.name !== ':memory:' && this.db.name !== '';
+  }
+
+  /** Online, consistent copy of the database to `destPath` (safe while serving requests). */
+  async backupTo(destPath: string): Promise<void> {
+    await this.db.backup(destPath);
+  }
+
   close(): void {
     if (this.db.open) this.db.close();
   }

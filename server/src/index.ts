@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { createApp } from './app.js';
 import { LeagueStore } from './store.js';
 import { seedDemoUsers } from './demoUsers.js';
+import { startBackupSchedule } from './backup.js';
 import { collectNotifyEmails, createMailer, publicAppUrlFrom } from './mailer.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -107,6 +108,13 @@ const app = createApp(store, {
   notifyEmail: process.env.SIGNUP_NOTIFY_EMAIL,
   publicAppUrl: process.env.PUBLIC_APP_URL || publicAppUrlFrom(),
 });
+
+if (store.isFileBacked && process.env.BACKUP_DISABLED !== 'true') {
+  startBackupSchedule(store, {
+    dir: process.env.BACKUP_DIR || join(dataDir, 'backups'),
+    keep: Number(process.env.BACKUP_KEEP) || 14,
+  });
+}
 
 app.listen(PORT, () => {
   console.log(`[oakdale-softball] API listening on http://localhost:${PORT}`);
