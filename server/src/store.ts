@@ -720,6 +720,11 @@ const SIM_CHAT_LINES = [
   'Bring sunscreen — it is bright out',
 ];
 
+export interface LeagueStoreOptions {
+  /** Create an empty league with this name (no teams, generic text) if the database is new. */
+  blankLeagueName?: string;
+}
+
 /**
  * SQLite-backed data store. The public interface matches the previous
  * JSON-file LeagueStore: `null` is an in-memory DB (tests); a path opens
@@ -728,7 +733,7 @@ const SIM_CHAT_LINES = [
 export class LeagueStore {
   private readonly db: Database.Database;
 
-  constructor(pathOrNull: string | null = null) {
+  constructor(pathOrNull: string | null = null, options: LeagueStoreOptions = {}) {
     const sqlitePath = resolveSqlitePath(pathOrNull);
     if (sqlitePath) {
       mkdirSync(dirname(sqlitePath), { recursive: true });
@@ -744,10 +749,49 @@ export class LeagueStore {
     this.ensureFaInvitesTable();
     this.ensurePlateAppearancesTable();
     if (sqlitePath) this.importLegacyJsonIfNeeded(sqlitePath);
+    if (options.blankLeagueName && this.countTeams() === 0 && !this.getCustomLeagueName()) {
+      this.seedBlankLeague(options.blankLeagueName);
+    }
+    // Leagues created from scratch never get Oakdale's teams or copy, and the
+    // Oakdale-specific copy upgrades below must never rewrite their text.
+    if (this.getCustomLeagueName()) return;
     this.seedIfEmpty();
     this.ensureMaintenanceSetting();
     this.upgradePlaceholderLeagueCopy();
     this.upgradeBeerLeagueCopy();
+  }
+
+  /** Name of a league created from scratch (not the original Oakdale league), if any. */
+  getCustomLeagueName(): string | null {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'customLeague'").get() as
+      | { value: string }
+      | undefined;
+    return row ? row.value : null;
+  }
+
+  private seedBlankLeague(name: string): void {
+    const rules = [
+      `${name.toUpperCase()} — LEAGUE RULES`,
+      '',
+      'The league commissioner can edit these rules from the Admin tab.',
+    ].join('\n');
+    const landing: LandingContent = {
+      headline: name,
+      body: 'Welcome! The commissioner can change this message from the Admin tab.',
+      imageUrl: null,
+      countdownLabel: 'Opening Day',
+      countdownTarget: null,
+    };
+    const put = this.db.prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING',
+    );
+    this.db.transaction(() => {
+      put.run('customLeague', name);
+      put.run('rules', rules);
+      put.run('landing', JSON.stringify(landing));
+      put.run('theme', JSON.stringify(DEFAULT_THEME_INPUT));
+      put.run('maintenance', 'off');
+    })();
   }
 
   /** Replace leftover TODO landing/rules with current league copy. Custom text stays. */

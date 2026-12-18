@@ -1,0 +1,122 @@
+import { createHmac } from 'node:crypto';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import cors from 'cors';
+import { createApp, type AppOptions } from './app.js';
+import { SESSION_COOKIE } from './auth.js';
+import { DEFAULT_LEAGUE_SLUG, LeagueError, type LeagueRegistry } from './leagues.js';
+import { FailureLimiter } from './rateLimit.js';
+
+export interface PlatformOptions extends AppOptions {
+  /** Anyone may create a league. Off by default; turn on with ALLOW_LEAGUE_SIGNUP=true. */
+  allowLeagueSignup?: boolean;
+  /** League creations allowed per IP per hour. */
+  createMaxPerHour?: number;
+}
+
+/** Each league signs its sessions with its own key, so a cookie is useless anywhere else. */
+export function leagueSecret(master: string, slug: string): string {
+  return createHmac('sha256', master).update(`league:${slug}`).digest('hex');
+}
+
+/**
+ * One server, many leagues:
+ *   /api/l/:slug/...   a specific league (its own database, logins and cookie)
+ *   /api/leagues       public league directory lookups and (optional) sign-up
+ *   everything else    the original Oakdale league, exactly as before
+ */
+export function createPlatformApp(registry: LeagueRegistry, options: PlatformOptions = {}): Express {
+  const master = options.sessionSecret ?? 'dev-insecure-secret-change-me';
+  const secureCookies = options.secureCookies ?? false;
+  const outer = express();
+  if (secureCookies) outer.set('trust proxy', 1);
+
+  const defaultStore = registry.getStore(DEFAULT_LEAGUE_SLUG)!;
+  const defaultApp = createApp(defaultStore, options);
+
+  const appFor = (slug: string): Express | undefined => {
+    const entry = registry.entry(slug);
+    if (!entry) return undefined;
+    let app = (entry.app as Express | undefined) ?? undefined;
+    if (!app) {
+      const info = registry.get(slug);
+      app = createApp(entry.store, {
+        ...options,
+        clientDist: undefined,
+        sessionSecret: leagueSecret(master, slug),
+        cookieName: `${SESSION_COOKIE}_${slug}`,
+        // Never notify the Oakdale commissioner about another league's sign-ups.
+        notifyEmail: '',
+        adminEmail: info?.ownerEmail ?? '',
+        publicAppUrl: options.publicAppUrl ? `${options.publicAppUrl.replace(/\/$/, '')}/l/${slug}` : undefined,
+      });
+      entry.app = app;
+    }
+    return app;
+  };
+
+  const createLimiter = new FailureLimiter({ maxFailures: options.createMaxPerHour ?? 5, windowMs: 3600_000 });
+  const json = express.json({ limit: '10kb' });
+
+  outer.use('/api/leagues', cors({ origin: true, credentials: true }));
+
+  outer.get('/api/leagues/:slug', (req: Request, res: Response) => {
+    const info = registry.get(String(req.params.slug));
+    if (!info) {
+      res.status(404).json({ error: 'League not found' });
+      return;
+    }
+    res.json({ slug: info.slug, name: info.name });
+  });
+
+  outer.post('/api/leagues', json, (req: Request, res: Response) => {
+    if (!options.allowLeagueSignup) {
+      res.status(403).json({ error: 'League sign-up is not open yet' });
+      return;
+    }
+    const key = req.ip ?? 'unknown';
+    const wait = createLimiter.retryAfterSeconds(key);
+    if (wait > 0) {
+      res.set('Retry-After', String(wait));
+      res.status(429).json({ error: 'Too many leagues created from this connection. Try again later.' });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const str = (v: unknown) => (typeof v === 'string' ? v : '');
+    try {
+      const league = registry.create({
+        name: str(body.name),
+        slug: str(body.slug) || undefined,
+        adminEmail: str(body.adminEmail),
+        adminName: str(body.adminName),
+        adminPassword: str(body.adminPassword),
+      });
+      // Only successful creations count (they are what uses disk); typos do not lock anyone out.
+      createLimiter.recordFailure(key);
+      res.status(201).json({ slug: league.slug, name: league.name });
+    } catch (err) {
+      if (err instanceof LeagueError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      console.error('[oakdale-softball] League creation failed:', err);
+      res.status(500).json({ error: 'Could not create the league' });
+    }
+  });
+
+  outer.use('/api/l/:slug', (req: Request, res: Response, next: NextFunction) => {
+    const slug = String(req.params.slug);
+    const app = appFor(slug);
+    if (!app) {
+      res.status(404).json({ error: 'League not found' });
+      return;
+    }
+    const release = registry.hold(slug);
+    res.on('close', release);
+    // The league app serves its routes under /api, so restore that prefix.
+    req.url = `/api${req.url === '/' ? '' : req.url}`;
+    app(req, res, next);
+  });
+
+  outer.use(defaultApp);
+  return outer;
+}

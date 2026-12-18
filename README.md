@@ -98,3 +98,15 @@ The server writes a verified copy of the database to `DATA_DIR/backups` (named `
 These copies live on the same disk as the database, so they protect against bad data, bad deploys and corruption, not against losing the disk. Keep an off-site copy too (planned with the Postgres move).
 
 To restore: stop the app, copy a backup over `DATA_DIR/league.db`, delete any `league.db-wal` and `league.db-shm` next to it, start the app.
+
+## Multiple leagues
+
+One server can host many leagues. Each league has its own database, logins and session cookie, so leagues cannot see each other's data.
+
+- `/api/...` is the original Oakdale league and works exactly as before (its data stays in `DATA_DIR/league.db`).
+- `/api/l/<slug>/...` is any other league (data in `DATA_DIR/leagues/<slug>/league.db`; backups in `DATA_DIR/backups/<slug>/`).
+- `GET /api/leagues/<slug>` returns a league's public name.
+- `POST /api/leagues` creates a league (`name`, `adminEmail`, `adminName`, `adminPassword`, optional `slug`). It is **closed unless `ALLOW_LEAGUE_SIGNUP=true`**, and limited to 5 creations per connection per hour.
+
+The web app does not use these yet (screens for creating and picking a league come next).
+

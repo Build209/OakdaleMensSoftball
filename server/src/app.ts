@@ -44,6 +44,8 @@ export interface AppOptions {
   /** Failed logins allowed per IP+email per window before a 429. Default 8 per 15 minutes. */
   loginMaxFailures?: number;
   loginWindowMs?: number;
+  /** Session cookie name; leagues on one server each get their own so logins never mix. */
+  cookieName?: string;
 }
 
 // Augment Express Request with the authenticated user.
@@ -59,6 +61,7 @@ declare global {
 export function createApp(store: LeagueStore, options: AppOptions = {}): Express {
   const sessionSecret = options.sessionSecret ?? 'dev-insecure-secret-change-me';
   const secureCookies = options.secureCookies ?? false;
+  const cookieName = options.cookieName ?? SESSION_COOKIE;
   const mailer = options.mailer ?? createMailer();
   const publicAppUrl = options.publicAppUrl ?? publicAppUrlFrom();
   const notifyEmails = () =>
@@ -84,7 +87,7 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
 
   // Attach the current user (if any) to every request.
   app.use((req: Request, _res: Response, next: NextFunction) => {
-    const token = req.cookies?.[SESSION_COOKIE];
+    const token = req.cookies?.[cookieName];
     if (token) {
       const uid = verifySessionToken(token, sessionSecret);
       if (uid) {
@@ -130,7 +133,7 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
   };
 
   const setSessionCookie = (res: Response, userId: string) => {
-    res.cookie(SESSION_COOKIE, createSessionToken(userId, sessionSecret), {
+    res.cookie(cookieName, createSessionToken(userId, sessionSecret), {
       httpOnly: true,
       sameSite: 'lax',
       secure: secureCookies,
@@ -225,7 +228,7 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
   });
 
   api.post('/auth/logout', (_req: Request, res: Response) => {
-    res.clearCookie(SESSION_COOKIE);
+    res.clearCookie(cookieName);
     res.json({ ok: true });
   });
 

@@ -1,6 +1,8 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import type { LeagueRegistry } from './leagues.js';
+import { DEFAULT_LEAGUE_SLUG } from './leagues.js';
 import type { LeagueStore } from './store.js';
 
 const BACKUP_PATTERN = /^league-\d{8}-\d{6}\.db$/;
@@ -95,6 +97,50 @@ export function startBackupSchedule(
       log(`[oakdale-softball] Backup written: ${file}`);
     } catch (err) {
       console.error('[oakdale-softball] Backup FAILED:', err instanceof Error ? err.message : err);
+    } finally {
+      running = false;
+    }
+  };
+  void tick();
+  const timer = setInterval(() => void tick(), 3600_000);
+  timer.unref();
+  return timer;
+}
+
+/**
+ * Back up every league. The original league keeps `rootDir` itself (so existing
+ * backups stay where they were); other leagues use `rootDir/<slug>`.
+ */
+export function startLeagueBackups(
+  registry: LeagueRegistry,
+  opts: { rootDir: string; keep: number; maxAgeHours?: number },
+): NodeJS.Timeout {
+  const maxAgeMs = (opts.maxAgeHours ?? 24) * 3600_000;
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      for (const league of registry.list()) {
+        const dir = league.slug === DEFAULT_LEAGUE_SLUG ? opts.rootDir : join(opts.rootDir, league.slug);
+        if (newestBackupAgeMs(dir) < maxAgeMs) continue;
+        try {
+          const entry = registry.entry(league.slug);
+          if (!entry) continue;
+          const release = registry.hold(league.slug);
+          try {
+            const file = await runBackup(entry.store, { dir, keep: opts.keep });
+            console.log(`[oakdale-softball] Backup written: ${file}`);
+          } finally {
+            release();
+          }
+        } catch (err) {
+          console.error(
+            `[oakdale-softball] Backup FAILED for ${league.slug}:`,
+            err instanceof Error ? err.message : err,
+          );
+        }
+      }
     } finally {
       running = false;
     }

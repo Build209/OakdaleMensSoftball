@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { createApp } from './app.js';
+import { createPlatformApp } from './platform.js';
+import { LeagueRegistry } from './leagues.js';
 import { LeagueStore } from './store.js';
 import { seedDemoUsers } from './demoUsers.js';
-import { startBackupSchedule } from './backup.js';
+import { startLeagueBackups } from './backup.js';
 import { collectNotifyEmails, createMailer, publicAppUrlFrom } from './mailer.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -99,7 +100,8 @@ if (!sessionSecret) {
   );
 }
 
-const app = createApp(store, {
+const registry = new LeagueRegistry(dataDir, store);
+const app = createPlatformApp(registry, {
   clientDist,
   sessionSecret: sessionSecret || randomBytes(32).toString('hex'),
   secureCookies: process.env.NODE_ENV === 'production' && process.env.INSECURE_COOKIES !== 'true',
@@ -107,11 +109,12 @@ const app = createApp(store, {
   adminEmail,
   notifyEmail: process.env.SIGNUP_NOTIFY_EMAIL,
   publicAppUrl: process.env.PUBLIC_APP_URL || publicAppUrlFrom(),
+  allowLeagueSignup: process.env.ALLOW_LEAGUE_SIGNUP === 'true',
 });
 
 if (store.isFileBacked && process.env.BACKUP_DISABLED !== 'true') {
-  startBackupSchedule(store, {
-    dir: process.env.BACKUP_DIR || join(dataDir, 'backups'),
+  startLeagueBackups(registry, {
+    rootDir: process.env.BACKUP_DIR || join(dataDir, 'backups'),
     keep: Number(process.env.BACKUP_KEEP) || 14,
   });
 }
