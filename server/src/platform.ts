@@ -59,6 +59,10 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
 
   outer.use('/api/leagues', cors({ origin: true, credentials: true }));
 
+  outer.get('/api/platform', (_req: Request, res: Response) => {
+    res.json({ signupOpen: Boolean(options.allowLeagueSignup) });
+  });
+
   outer.get('/api/leagues/:slug', (req: Request, res: Response) => {
     const info = registry.get(String(req.params.slug));
     if (!info) {
@@ -101,6 +105,33 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
       console.error('[oakdale-softball] League creation failed:', err);
       res.status(500).json({ error: 'Could not create the league' });
     }
+  });
+
+  // Installable-app manifest for one league, so "Add to Home Screen" opens that league.
+  outer.get('/api/l/:slug/manifest.webmanifest', (req: Request, res: Response) => {
+    const info = registry.get(String(req.params.slug));
+    if (!info) {
+      res.status(404).json({ error: 'League not found' });
+      return;
+    }
+    const base = `/l/${info.slug}/`;
+    res.type('application/manifest+json').json({
+      name: info.name,
+      short_name: info.name.length > 12 ? `${info.name.slice(0, 11).trim()}…` : info.name,
+      description: `Standings, schedule and rosters for ${info.name}.`,
+      theme_color: '#1d3557',
+      background_color: '#1d3557',
+      display: 'standalone',
+      orientation: 'portrait',
+      start_url: base,
+      scope: base,
+      categories: ['sports'],
+      icons: [
+        { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    });
   });
 
   outer.use('/api/l/:slug', (req: Request, res: Response, next: NextFunction) => {

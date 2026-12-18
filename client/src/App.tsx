@@ -4,6 +4,7 @@ import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_S
 import { useAuth } from './auth';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
+import { currentAppPath, currentLeagueSlug, useLeagueBrand, withLeaguePrefix } from './league';
 
 type Tab = 'home' | 'standings' | 'schedule' | 'teams' | 'admin';
 
@@ -65,7 +66,7 @@ function pathForPlayer(playerId: string): string {
 
 function historyBackPath(fallback = pathForTab('teams')): string {
   const from = (window.history.state as { from?: string } | null)?.from;
-  if (from && from !== window.location.pathname) return from;
+  if (from && from !== currentAppPath()) return from;
   return fallback;
 }
 
@@ -95,15 +96,16 @@ function waiverLabel(status?: WaiverStatus | null): string {
 }
 
 function useRoute() {
-  const [path, setPath] = useState(() => window.location.pathname);
+  // Paths inside the app never include the /l/<league> prefix; it is added only in the address bar.
+  const [path, setPath] = useState(() => currentAppPath());
   useEffect(() => {
-    const onPop = () => setPath(window.location.pathname);
+    const onPop = () => setPath(currentAppPath());
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const navigate = useCallback((next: string) => {
-    if (next === window.location.pathname) return;
-    window.history.pushState({ from: window.location.pathname }, '', next);
+    if (next === currentAppPath()) return;
+    window.history.pushState({ from: currentAppPath() }, '', withLeaguePrefix(next, currentLeagueSlug()));
     setPath(next);
   }, []);
   return { route: parseRoute(path), navigate };
@@ -132,6 +134,8 @@ function initials(name: string): string {
 export default function App() {
   const { user } = useAuth();
   const { route, navigate } = useRoute();
+  const brand = useLeagueBrand();
+  const leagueName = brand.isDefault ? 'Oakdale Mens Softball League' : brand.name ?? '';
   const tab = route.tab;
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -192,7 +196,7 @@ export default function App() {
   if (maintenance && user?.role !== 'admin') {
     return (
       <>
-        <MaintenancePage onSignIn={() => openAuth('login')} />
+        <MaintenancePage leagueName={brand.isDefault ? 'Oakdale Mens Softball' : leagueName} onSignIn={() => openAuth('login')} />
         {authOpen && <AuthModal onClose={() => setAuthOpen(false)} initialMode="login" loginOnly />}
       </>
     );
@@ -209,7 +213,7 @@ export default function App() {
         <div className="app-bar-inner">
           <img className="app-logo" src="/app-icon.svg" alt="" width="28" height="28" />
           <div className="app-bar-text">
-            <span className="app-bar-title">Oakdale Mens Softball League</span>
+            <span className="app-bar-title">{leagueName}</span>
             <span className="app-bar-kicker">Softball</span>
             <span className="app-bar-sub">{route.gameId ? 'Game' : route.playerId ? 'Player' : TAB_TITLES[tab]}</span>
           </div>
@@ -284,12 +288,12 @@ export default function App() {
   );
 }
 
-function MaintenancePage({ onSignIn }: { onSignIn: () => void }) {
+function MaintenancePage({ leagueName, onSignIn }: { leagueName: string; onSignIn: () => void }) {
   return (
     <div className="app-shell">
       <main className="maintenance-page">
         <img className="app-logo" src="/app-icon.svg" alt="" width="56" height="56" />
-        <p className="landing-league">Oakdale Mens Softball</p>
+        <p className="landing-league">{leagueName}</p>
         <h1>Down for maintenance</h1>
         <p>
           The league app is being updated. Check back soon — scores, standings,
@@ -1022,6 +1026,7 @@ function LeagueLanding({
   openRules?: boolean;
 }) {
   const { user } = useAuth();
+  const brand = useLeagueBrand();
   const isAdmin = user?.role === 'admin';
   const [landing, setLanding] = useState<Landing | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1102,9 +1107,11 @@ function LeagueLanding({
     <div className="landing">
       <section className="landing-hero">
         <img className="landing-logo" src="/app-icon.svg" alt="" width="56" height="56" />
-        <p className="landing-league">Oakdale Mens Softball</p>
+        <p className="landing-league">{brand.isDefault ? 'Oakdale Mens Softball' : brand.name ?? ''}</p>
         <h1 className="landing-headline">{landing.headline}</h1>
-        <p className="landing-hero-blurb">Wednesday nights at Kerr Park. Come play and keep the book.</p>
+        {brand.isDefault && (
+          <p className="landing-hero-blurb">Wednesday nights at Kerr Park. Come play and keep the book.</p>
+        )}
         {!user && (
           <button className="landing-join-btn" type="button" onClick={onSignUp}>
             Join the league
@@ -2037,7 +2044,7 @@ function GamePage({ gameId, onBack }: { gameId: string; onBack: () => void }) {
         </div>
         <div>
           <dt>Location</dt>
-          <dd>{game.location || 'Kerr Park'}</dd>
+          <dd>{game.location || (currentLeagueSlug() ? 'TBD' : 'Kerr Park')}</dd>
         </div>
         <div>
           <dt>Week</dt>

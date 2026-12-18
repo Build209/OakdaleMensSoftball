@@ -427,10 +427,11 @@ export interface PlayerStatsSheetSyncResult extends PlayerStatsSheetStatus {
 }
 
 import type { Theme, ThemeUpdate } from './theme';
+import { currentLeagueSlug, leagueApiUrl } from './league';
 export type { Theme, ThemeId, ThemePreset, ThemeUpdate } from './theme';
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(leagueApiUrl(url, currentLeagueSlug()), {
     credentials: 'same-origin',
     headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
     ...options,
@@ -442,7 +443,26 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface LeagueSummary {
+  slug: string;
+  name: string;
+}
+
+export interface CreateLeagueInput {
+  name: string;
+  slug?: string;
+  adminName: string;
+  adminEmail: string;
+  adminPassword: string;
+}
+
 export const api = {
+  // Multi-league (not tied to one league)
+  getPlatform: () => request<{ signupOpen: boolean }>('/api/platform'),
+  getLeague: (slug: string) => request<LeagueSummary>(`/api/leagues/${encodeURIComponent(slug)}`),
+  createLeague: (input: CreateLeagueInput) =>
+    request<LeagueSummary>('/api/leagues', { method: 'POST', body: JSON.stringify(input) }),
+
   // Public reads
   getStandings: () => request<StandingRow[]>('/api/standings'),
   getSchedule: () => request<Game[]>('/api/schedule'),

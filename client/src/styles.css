@@ -3351,3 +3351,37 @@ body {
     height: min(80vh, 600px);
   }
 }
+
+/* League finder / sign-up page */
+.leagues-page {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+.leagues-page section {
+  margin-top: 1.5rem;
+}
+.leagues-page form {
+  display: grid;
+  gap: 0.75rem;
+}
+.leagues-page label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.leagues-page input {
+  font: inherit;
+  padding: 0.6rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #c8ced6;
+}
+.leagues-page button[type='submit'] {
+  font: inherit;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  border: 0;
+  background: var(--accent, #1d3557);
+  color: #fff;
+  font-weight: 600;
+}

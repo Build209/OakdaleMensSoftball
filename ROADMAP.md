@@ -20,9 +20,11 @@ Done (server, merged, not yet used by the app):
 - League directory, `/api/l/<slug>/...` routing, per-league session key and cookie, blank-league creation, gated sign-up (`ALLOW_LEAGUE_SIGNUP`), per-league nightly backups
 - The original Oakdale league is untouched: same file, same routes, same logins
 
+Done (app, merged, not yet deployed): `/leagues` page to find a league or start one, league-aware links (`/l/<slug>`), per-league title, install-to-home-screen manifest and names, no Oakdale or Kerr Park wording in other leagues' screens.
+
 Next:
-- App screens: create a league, pick a league, league-aware links (`/l/<slug>`)
-- Branding per league: the app still has Oakdale and Kerr Park wording in the screens
+- Default game location for new leagues (the server still fills in "Kerr Park" when a game has none)
+- Link to `/leagues` from somewhere discoverable (kept off Oakdale's screens on purpose)
 - One account across leagues (a shared identity table), invite links and codes for players
 - Per-league stats-sheet sync and email settings
 - Rate limits and abuse controls before sign-up is opened publicly

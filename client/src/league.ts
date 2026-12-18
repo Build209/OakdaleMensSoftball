@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'react';
+
+/**
+ * The original Oakdale league lives at the site root. Every other league lives
+ * under /l/<slug>, with its API under /api/l/<slug>.
+ */
+const LEAGUE_PATH = /^\/l\/([a-z0-9]+(?:-[a-z0-9]+)*)(\/.*)?$/;
+
+export function leagueSlugFromPath(pathname: string): string | null {
+  const m = LEAGUE_PATH.exec(pathname);
+  return m ? m[1] : null;
+}
+
+/** Page path without the /l/<slug> prefix ("/l/foo/teams" becomes "/teams"). */
+export function stripLeaguePrefix(pathname: string): string {
+  const m = LEAGUE_PATH.exec(pathname);
+  if (!m) return pathname;
+  return m[2] && m[2] !== '/' ? m[2] : '/';
+}
+
+/** Add the current league's prefix to an app path ("/teams" becomes "/l/foo/teams"). */
+export function withLeaguePrefix(path: string, slug: string | null): string {
+  if (!slug) return path;
+  return path === '/' ? `/l/${slug}` : `/l/${slug}${path}`;
+}
+
+/** Point an API URL at the current league ("/api/teams" becomes "/api/l/foo/teams"). */
+export function leagueApiUrl(url: string, slug: string | null): string {
+  if (!slug || !url.startsWith('/api/')) return url;
+  return `/api/l/${slug}/${url.slice('/api/'.length)}`;
+}
+
+export function currentLeagueSlug(): string | null {
+  return typeof window === 'undefined' ? null : leagueSlugFromPath(window.location.pathname);
+}
+
+/** Current page path as the app sees it (league prefix removed). */
+export function currentAppPath(): string {
+  return stripLeaguePrefix(window.location.pathname);
+}
+
+export interface LeagueBrand {
+  /** True for the original Oakdale league, whose wording stays as it was. */
+  isDefault: boolean;
+  /** League name for other leagues; null for Oakdale or while loading. */
+  name: string | null;
+}
+
+/** Name of the league the page is showing, plus title and install-manifest wiring. */
+export function useLeagueBrand(): LeagueBrand {
+  const slug = currentLeagueSlug();
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!slug) return;
+    let cancelled = false;
+    fetch(`/api/leagues/${slug}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { name?: string } | null) => {
+        if (cancelled || !body?.name) return;
+        setName(body.name);
+        document.title = body.name;
+        const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+        if (link) link.href = `/api/l/${slug}/manifest.webmanifest`;
+        const title = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
+        if (title) title.content = body.name.slice(0, 20);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
+  return { isDefault: !slug, name };
+}

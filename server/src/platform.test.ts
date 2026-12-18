@@ -214,4 +214,18 @@ describe('Many leagues on one server', () => {
     expect(res.status).toBe(200);
     expect(registry.openSlugs()).toContain('oakdale');
   });
+
+  it('reports whether sign-up is open and serves a per-league install manifest', async () => {
+    const closed = setup({ signup: false });
+    expect((await request(closed.app).get('/api/platform')).body).toEqual({ signupOpen: false });
+    const { app } = setup();
+    expect((await request(app).get('/api/platform')).body).toEqual({ signupOpen: true });
+    await request(app).post('/api/leagues').send(newLeague);
+    const manifest = await request(app).get('/api/l/tuesday-night-slowpitch/manifest.webmanifest');
+    expect(manifest.status).toBe(200);
+    expect(manifest.body.name).toBe('Tuesday Night Slowpitch');
+    expect(manifest.body.start_url).toBe('/l/tuesday-night-slowpitch/');
+    expect(manifest.body.scope).toBe('/l/tuesday-night-slowpitch/');
+    expect((await request(app).get('/api/l/nope-league/manifest.webmanifest')).status).toBe(404);
+  });
 });
