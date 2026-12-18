@@ -6,6 +6,8 @@ import type {
   CurrentWeek,
   FaInvite,
   FaInviteStatus,
+  JoinRequest,
+  JoinRequestStatus,
   FreeAgent,
   Game,
   GameLineup,
@@ -208,6 +210,13 @@ CREATE TABLE IF NOT EXISTS fa_invites (
   status TEXT NOT NULL,
   createdAt TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS join_requests (
+  id TEXT PRIMARY KEY,
+  userId TEXT NOT NULL,
+  teamId TEXT NOT NULL,
+  status TEXT NOT NULL,
+  createdAt TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pending_managers (
   email TEXT PRIMARY KEY,
   teamId TEXT NOT NULL,
@@ -317,6 +326,14 @@ type UserRow = {
   waiverReviewedBy?: string | null;
   waiverReviewedAt?: string | null;
 };
+type JoinRequestRow = {
+  id: string;
+  userId: string;
+  teamId: string;
+  status: string;
+  createdAt: string;
+};
+
 type FaInviteRow = {
   id: string;
   fromUserId: string;
@@ -2837,9 +2854,116 @@ export class LeagueStore {
     );
   }
 
+  // ---- Team join requests (player asks, manager/admin approves) ----------
+
+  private joinRequestFromRow(row: JoinRequestRow): JoinRequest {
+    const user = this.getUserById(row.userId);
+    const team = this.getTeam(row.teamId);
+    return {
+      id: row.id,
+      userId: row.userId,
+      userName: user?.name ?? 'Player',
+      teamId: row.teamId,
+      teamName: team?.name ?? row.teamId,
+      status: row.status as JoinRequestStatus,
+      createdAt: row.createdAt,
+    };
+  }
+
+  /** Pending requests the viewer may see: admin all, manager their team, player their own. */
+  listJoinRequests(viewer: PublicUser): JoinRequest[] {
+    const rows =
+      viewer.role === 'admin'
+        ? (this.db
+            .prepare("SELECT * FROM join_requests WHERE status = 'pending' ORDER BY createdAt ASC")
+            .all() as JoinRequestRow[])
+        : viewer.role === 'manager' && viewer.teamId
+          ? (this.db
+              .prepare("SELECT * FROM join_requests WHERE status = 'pending' AND teamId = ? ORDER BY createdAt ASC")
+              .all(viewer.teamId) as JoinRequestRow[])
+          : (this.db
+              .prepare("SELECT * FROM join_requests WHERE status = 'pending' AND userId = ? ORDER BY createdAt ASC")
+              .all(viewer.id) as JoinRequestRow[]);
+    return rows.map((row) => this.joinRequestFromRow(row));
+  }
+
+  /** A free agent asks to join a team. One open request per player at a time. */
+  createJoinRequest(actor: PublicUser, teamId: string): JoinRequest {
+    if (actor.role !== 'player') throw new Error('Only player accounts can request to join a team');
+    const user = this.getUserById(actor.id);
+    if (!user) throw new Error('Unknown user');
+    if (user.teamId) throw new Error('Leave your current team before requesting another');
+    if (typeof teamId !== 'string' || !teamId || !this.getTeam(teamId)) throw new Error('Unknown team');
+    if (!this.isFreeAgencyOpen()) throw new Error('Free agency closed when playoffs begin');
+    this.db
+      .prepare("UPDATE join_requests SET status = 'cancelled' WHERE userId = ? AND status = 'pending'")
+      .run(actor.id);
+    const id = `jr${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    this.db
+      .prepare("INSERT INTO join_requests (id, userId, teamId, status, createdAt) VALUES (?, ?, ?, 'pending', ?)")
+      .run(id, actor.id, teamId, new Date().toISOString());
+    return this.joinRequestFromRow(
+      this.db.prepare('SELECT * FROM join_requests WHERE id = ?').get(id) as JoinRequestRow,
+    );
+  }
+
+  /** The team's manager (or an admin) accepts or declines a request. */
+  respondJoinRequest(actor: PublicUser, requestId: string, accept: boolean): JoinRequest {
+    const row = this.db.prepare('SELECT * FROM join_requests WHERE id = ?').get(requestId) as
+      | JoinRequestRow
+      | undefined;
+    if (!row) throw new Error('Request not found');
+    const canDecide = actor.role === 'admin' || (actor.role === 'manager' && actor.teamId === row.teamId);
+    if (!canDecide) throw new Error('You can only respond to requests for your own team');
+    if (row.status !== 'pending') throw new Error('This request is no longer open');
+    if (accept) {
+      if (!this.isFreeAgencyOpen()) throw new Error('Free agency closed when playoffs begin');
+      const user = this.getUserById(row.userId);
+      if (!user) throw new Error('Unknown user');
+      if (user.teamId) throw new Error('That player is already on a team');
+      this.setUserTeam(row.userId, row.teamId);
+      this.db.prepare("UPDATE join_requests SET status = 'accepted' WHERE id = ?").run(requestId);
+      this.db
+        .prepare("UPDATE join_requests SET status = 'cancelled' WHERE userId = ? AND status = 'pending'")
+        .run(row.userId);
+    } else {
+      this.db.prepare("UPDATE join_requests SET status = 'declined' WHERE id = ?").run(requestId);
+    }
+    return this.joinRequestFromRow(
+      this.db.prepare('SELECT * FROM join_requests WHERE id = ?').get(requestId) as JoinRequestRow,
+    );
+  }
+
+  /** The requesting player withdraws their own pending request. */
+  cancelJoinRequest(actor: PublicUser, requestId: string): JoinRequest {
+    const row = this.db.prepare('SELECT * FROM join_requests WHERE id = ?').get(requestId) as
+      | JoinRequestRow
+      | undefined;
+    if (!row) throw new Error('Request not found');
+    if (row.userId !== actor.id) throw new Error('You can only cancel your own request');
+    if (row.status !== 'pending') throw new Error('This request is no longer open');
+    this.db.prepare("UPDATE join_requests SET status = 'cancelled' WHERE id = ?").run(requestId);
+    return this.joinRequestFromRow(
+      this.db.prepare('SELECT * FROM join_requests WHERE id = ?').get(requestId) as JoinRequestRow,
+    );
+  }
+
   /** Ensure an admin account exists (bootstrapped from env at startup). */
   ensureAdmin(email: string, name: string, password: string): PublicUser {
     return this.ensureUser({ email, name, password, role: 'admin', teamId: null });
+  }
+
+  /**
+   * If this account still uses a known-public password (for example the dev
+   * default), replace it. Returns true when the password was replaced.
+   */
+  replacePasswordIfMatches(email: string, knownPassword: string, newPassword: string): boolean {
+    const user = this.getUserByEmail(email);
+    if (!user || !verifyPassword(knownPassword, user.passwordHash)) return false;
+    if (!newPassword || newPassword.length < 8) throw new Error('Password must be at least 8 characters');
+    user.passwordHash = hashPassword(newPassword);
+    this.updateUserRow(user);
+    return true;
   }
 
   /**

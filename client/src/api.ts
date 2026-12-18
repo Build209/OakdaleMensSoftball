@@ -201,6 +201,16 @@ export interface PublicPlayerProfile {
   stats: PlayerStats;
 }
 
+export interface JoinRequest {
+  id: string;
+  userId: string;
+  userName: string;
+  teamId: string;
+  teamName: string;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  createdAt: string;
+}
+
 export interface FaInvite {
   id: string;
   fromUserId: string;
@@ -547,8 +557,17 @@ export const api = {
     request<Team>(`/api/teams/${id}/photo`, { method: 'PUT', body: JSON.stringify({ photoUrl }) }),
   updateProfile: (payload: ProfileUpdate) =>
     request<User>('/api/auth/profile', { method: 'PUT', body: JSON.stringify(payload) }),
-  joinTeam: (teamId: string | null) =>
-    request<User>('/api/auth/team', { method: 'PUT', body: JSON.stringify({ teamId }) }),
+  leaveTeam: () =>
+    request<User>('/api/auth/team', { method: 'PUT', body: JSON.stringify({ teamId: null }) }),
+  listJoinRequests: () => request<JoinRequest[]>('/api/join-requests'),
+  requestToJoin: (teamId: string) =>
+    request<JoinRequest>('/api/join-requests', { method: 'POST', body: JSON.stringify({ teamId }) }),
+  respondJoinRequest: (id: string, accept: boolean) =>
+    request<JoinRequest>(`/api/join-requests/${id}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ accept }),
+    }),
+  cancelJoinRequest: (id: string) => request<JoinRequest>(`/api/join-requests/${id}`, { method: 'DELETE' }),
   setUserTeam: (userId: string, teamId: string | null) =>
     request<User>(`/api/users/${userId}/team`, { method: 'POST', body: JSON.stringify({ teamId }) }),
   listMembers: () => request<PlayerAccount[]>('/api/members'),

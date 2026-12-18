@@ -122,6 +122,19 @@ export interface PublicPlayerProfile {
 
 export type FaInviteStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
 
+export type JoinRequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+
+/** A player's request to join a team; the team's manager (or an admin) approves it. */
+export interface JoinRequest {
+  id: string;
+  userId: string;
+  userName: string;
+  teamId: string;
+  teamName: string;
+  status: JoinRequestStatus;
+  createdAt: string;
+}
+
 export interface FaInvite {
   id: string;
   fromUserId: string;

@@ -43,6 +43,10 @@ Then open http://localhost:5173. The Vite dev server proxies `/api/*` to the API
 | GET | `/api/schedule` | Full season schedule with team names |
 | GET | `/api/teams/:id/roster` | A team and its roster |
 | POST | `/api/players` | Add a player (`teamId`, `name`, `number`, `position`) |
+| POST | `/api/join-requests` | Player asks to join a team (`teamId`); the team's manager or an admin must approve |
+| GET | `/api/join-requests` | Pending requests: admin sees all, manager their team, player their own |
+| POST | `/api/join-requests/:id/respond` | Manager/admin approves or declines (`accept: true/false`) |
+| DELETE | `/api/join-requests/:id` | Player withdraws their own request |
 | POST | `/api/games/:id/result` | Record a game result (`homeScore`, `awayScore`) |
 | GET | `/api/admin/player-stats-sheet` | Admin: Google Sheet sync status (spreadsheet ID is persisted) |
 | POST | `/api/admin/player-stats-sheet/sync` | Admin: write player stats, or `{ "dryRun": true }` for the payload |
@@ -68,6 +72,13 @@ The site boots without Google credentials. To write the live sheet:
 4. Set `SPREADSHEET_ID=1LwMlsDCZBEqCQqb2qW0lhpTlWNNa-OpcGOPQnbqj1wc` and either `GOOGLE_SERVICE_ACCOUNT_JSON` (the JSON string) or `GOOGLE_SHEETS_CREDENTIALS` (path to the JSON file).
 
 Do not commit the key. Until those secrets exist, use **Preview rows** or **Download CSV** and paste into the Player Stats tab.
+
+## Security notes
+
+- In production (`NODE_ENV=production`) the server **refuses to start** without a real `ADMIN_PASSWORD` (not the old default) and a `SESSION_SECRET`.
+- Demo accounts are only created locally. In production they need `SEED_DEMO_USERS=true`, which you should never set on a real site.
+- Joining a team is a request that the team's manager (or an admin) approves; players can still leave on their own.
+- Sign-in is limited to 8 failed attempts per email and IP address per 15 minutes (in memory, resets on restart).
 
 ## Data
 

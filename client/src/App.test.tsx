@@ -1989,4 +1989,102 @@ describe('App', () => {
       expect(screen.getByText('Test email sent to david@example.com.')).toBeInTheDocument();
     });
   });
+  it('lets a free agent request to join a team instead of joining outright', async () => {
+    const playerUser = {
+      id: 'u-fa-me',
+      email: 'me@example.com',
+      name: 'Free Me',
+      role: 'player' as const,
+      teamId: null,
+      createdAt: '2026-04-01T00:00:00.000Z',
+    };
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/auth/me')) return jsonOk({ user: playerUser });
+      if (url.includes('/api/theme')) return jsonOk(theme);
+      if (url.includes('/api/landing')) return jsonOk(landing);
+      if (url.includes('/api/standings')) return jsonOk(standings);
+      if (url.includes('/api/schedule')) return jsonOk(scheduleGames);
+      if (url.includes('/api/team-board')) return jsonOk(teamBoard);
+      if (url.includes('/api/join-requests') && init?.method === 'POST') {
+        return jsonOk({
+          id: 'jr1',
+          userId: 'u-fa-me',
+          userName: 'Free Me',
+          teamId: 'tigers',
+          teamName: 'Oakdale Tigers',
+          status: 'pending',
+          createdAt: '2026-05-01T00:00:00.000Z',
+        });
+      }
+      if (url.includes('/roster')) return jsonOk(rosterPayload);
+      if (url.includes('/api/teams')) return jsonOk(teams);
+      return jsonOk([]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderApp();
+    const toggle = await screen.findByRole('button', { name: /free agency/i });
+    fireEvent.click(toggle);
+    const ask = await screen.findByRole('button', { name: 'Request to join' });
+    fireEvent.click(ask);
+    await waitFor(() => {
+      expect(screen.getByText('Request sent. A team manager has to approve it.')).toBeInTheDocument();
+    });
+    const post = fetchMock.mock.calls.find(
+      ([url, init]) => String(url).includes('/api/join-requests') && (init as RequestInit)?.method === 'POST',
+    );
+    expect(post).toBeTruthy();
+    expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({ teamId: 'tigers' });
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('/api/auth/team')),
+    ).toBe(false);
+  });
+
+  it('shows a manager their team\'s join requests and lets them approve one', async () => {
+    const managerUser = {
+      id: 'u-mgr',
+      email: 'manager@oakdale.local',
+      name: 'Coach',
+      role: 'manager' as const,
+      teamId: 'tigers',
+      onRoster: true,
+      createdAt: '2026-04-01T00:00:00.000Z',
+    };
+    const pending = {
+      id: 'jr9',
+      userId: 'u-fa',
+      userName: 'Free Agent Joe',
+      teamId: 'tigers',
+      teamName: 'Oakdale Tigers',
+      status: 'pending',
+      createdAt: '2026-05-01T00:00:00.000Z',
+    };
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/auth/me')) return jsonOk({ user: managerUser });
+      if (url.includes('/api/theme')) return jsonOk(theme);
+      if (url.includes('/api/landing')) return jsonOk(landing);
+      if (url.includes('/api/standings')) return jsonOk(standings);
+      if (url.includes('/api/schedule')) return jsonOk(scheduleGames);
+      if (url.includes('/api/team-board')) return jsonOk(teamBoard);
+      if (url.includes('/api/join-requests/jr9/respond') && init?.method === 'POST') {
+        return jsonOk({ ...pending, status: 'accepted' });
+      }
+      if (url.includes('/api/join-requests')) return jsonOk([pending]);
+      if (url.includes('/roster')) return jsonOk(rosterPayload);
+      if (url.includes('/api/teams')) return jsonOk(teams);
+      return jsonOk([]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderApp();
+    const toggle = await screen.findByRole('button', { name: /free agency, 1 join request/i });
+    fireEvent.click(toggle);
+    expect(await screen.findByText('Free Agent Joe wants to join Oakdale Tigers')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => {
+      expect(screen.getByText('Player added to your team.')).toBeInTheDocument();
+    });
+    const respond = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/join-requests/jr9/respond'));
+    expect(JSON.parse(String((respond![1] as RequestInit).body))).toEqual({ accept: true });
+  });
 });

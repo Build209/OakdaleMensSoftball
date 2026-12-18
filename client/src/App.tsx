@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
+import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
@@ -2797,6 +2797,7 @@ function FreeAgencyPanel({
   const { user, refresh } = useAuth();
   const [board, setBoard] = useState<TeamBoard | null>(null);
   const [invites, setInvites] = useState<FaInvite[]>([]);
+  const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
   const [joinPick, setJoinPick] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -2816,8 +2817,10 @@ function FreeAgencyPanel({
       });
     if (user) {
       api.listFaInvites().then(setInvites).catch(() => setInvites([]));
+      api.listJoinRequests().then(setJoinRequests).catch(() => setJoinRequests([]));
     } else {
       setInvites([]);
+      setJoinRequests([]);
     }
   }, [user?.teamId, user]);
 
@@ -2846,10 +2849,9 @@ function FreeAgencyPanel({
     setMessage(null);
     setBusy(true);
     try {
-      await api.joinTeam(joinPick);
-      await refresh();
+      await api.requestToJoin(joinPick);
       loadBoard();
-      setMessage('Joined the team.');
+      setMessage('Request sent. A team manager has to approve it.');
     } catch (err) {
       setMessage((err as Error).message);
     } finally {
@@ -2861,10 +2863,38 @@ function FreeAgencyPanel({
     setMessage(null);
     setBusy(true);
     try {
-      await api.joinTeam(null);
+      await api.leaveTeam();
       await refresh();
       loadBoard();
       setMessage('You are a free agent.');
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleJoinRespond(id: string, accept: boolean) {
+    setMessage(null);
+    setBusy(true);
+    try {
+      await api.respondJoinRequest(id, accept);
+      loadBoard();
+      setMessage(accept ? 'Player added to your team.' : 'Request declined.');
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleJoinCancel(id: string) {
+    setMessage(null);
+    setBusy(true);
+    try {
+      await api.cancelJoinRequest(id);
+      loadBoard();
+      setMessage('Request cancelled.');
     } catch (err) {
       setMessage((err as Error).message);
     } finally {
@@ -2901,6 +2931,12 @@ function FreeAgencyPanel({
     }
   }
 
+  const toDecide = joinRequests.filter(
+    (r) =>
+      r.status === 'pending' &&
+      (user?.role === 'admin' || (user?.role === 'manager' && r.teamId === user.teamId)),
+  );
+  const myRequest = joinRequests.find((r) => r.status === 'pending' && r.userId === user?.id) ?? null;
   const playerTeam = board?.teams.find((t) => t.id === user?.teamId) ?? null;
   const canUseFreeAgency = Boolean(board?.freeAgencyOpen && user?.role === 'player');
   const canInvite = user?.role === 'manager' && Boolean(user.teamId);
@@ -2909,7 +2945,9 @@ function FreeAgencyPanel({
     ? ''
     : incoming.length > 0
       ? `${incoming.length} invite${incoming.length === 1 ? '' : 's'}`
-      : !board.freeAgencyOpen
+      : toDecide.length > 0
+        ? `${toDecide.length} join request${toDecide.length === 1 ? '' : 's'}`
+        : !board.freeAgencyOpen
         ? 'Closed'
         : user?.role === 'player' && !user.teamId
           ? 'Join a team'
@@ -2945,16 +2983,29 @@ function FreeAgencyPanel({
             </p>
           ) : (
             <>
-              <p className="muted-copy">Free agency stays open until the regular season ends. Join a team from here.</p>
+              <p className="muted-copy">Free agency stays open until the regular season ends. Ask a team to take you on, and its manager approves.</p>
               {!user && onSignUp && (
                 <button type="button" className="primary-btn" onClick={onSignUp}>
                   Sign up as a free agent
                 </button>
               )}
+              {user && canUseFreeAgency && !user.teamId && myRequest && (
+                <div className="join-bar">
+                  <p className="join-status">Waiting for {myRequest.teamName} to approve you</p>
+                  <button
+                    type="button"
+                    className="link-btn danger"
+                    onClick={() => handleJoinCancel(myRequest.id)}
+                    disabled={busy}
+                  >
+                    Cancel request
+                  </button>
+                </div>
+              )}
               {user && canUseFreeAgency && !user.teamId && board && (
                 <form className="add-row" onSubmit={handleJoin}>
                   <label className="field inline">
-                    Join a team:{' '}
+                    Ask to join:{' '}
                     <select
                       aria-label="Join a team"
                       value={joinPick}
@@ -2968,7 +3019,7 @@ function FreeAgencyPanel({
                     </select>
                   </label>
                   <button type="submit" disabled={busy || !joinPick}>
-                    Join
+                    {myRequest ? 'Switch request' : 'Request to join'}
                   </button>
                 </form>
               )}
@@ -2981,6 +3032,25 @@ function FreeAgencyPanel({
                 </div>
               )}
             </>
+          )}
+          {toDecide.length > 0 && (
+            <ul className="invite-list" aria-label="Join requests">
+              {toDecide.map((req) => (
+                <li key={req.id} className="invite-row">
+                  <span>
+                    {req.userName} wants to join {req.teamName}
+                  </span>
+                  <span className="invite-actions">
+                    <button type="button" disabled={busy} onClick={() => handleJoinRespond(req.id, true)}>
+                      Approve
+                    </button>
+                    <button type="button" className="link-btn" disabled={busy} onClick={() => handleJoinRespond(req.id, false)}>
+                      Decline
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
           {incoming.length > 0 && (
             <ul className="invite-list">
@@ -3473,10 +3543,8 @@ function TeamPage({
   async function handleJoin() {
     setMessage(null);
     try {
-      await api.joinTeam(teamId);
-      await refresh();
-      loadRoster();
-      setMessage('Joined the team.');
+      await api.requestToJoin(teamId);
+      setMessage('Request sent. The team manager has to approve it.');
     } catch (err) {
       setMessage((err as Error).message);
     }
@@ -3485,7 +3553,7 @@ function TeamPage({
   async function handleLeave() {
     setMessage(null);
     try {
-      await api.joinTeam(null);
+      await api.leaveTeam();
       await refresh();
       loadRoster();
       setMessage('You left the team.');
@@ -3646,7 +3714,7 @@ function TeamPage({
       {playerCanJoin && (
         <div className="join-bar">
           <button type="button" className="primary-btn" onClick={handleJoin}>
-            Join this team
+            Request to join this team
           </button>
         </div>
       )}

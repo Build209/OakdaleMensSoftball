@@ -1508,7 +1508,7 @@ describe('LeagueStore SQLite persistence and JSON import', () => {
 });
 
 describe('Player team membership', () => {
-  it('lets a player self-join and leave; roster members are public-safe', async () => {
+  it('lets a player join with approval and leave; roster members are public-safe', async () => {
     const { app } = makeApp();
     const player = request.agent(app);
     const reg = await player
@@ -1523,8 +1523,15 @@ describe('Player team membership', () => {
       photoUrl: TINY_PNG,
     });
 
-    const join = await player.put('/api/auth/team').send({ teamId: TEAM_OWN });
-    expect(join.status).toBe(200);
+    const joinRequest = await player.post('/api/join-requests').send({ teamId: TEAM_OWN });
+    expect(joinRequest.status).toBe(201);
+    const commish = await loginAs(app, 'admin@oakdale.local', 'admin-password');
+    const approved = await commish
+      .post(`/api/join-requests/${joinRequest.body.id}/respond`)
+      .send({ accept: true });
+    expect(approved.status).toBe(200);
+    const me = await player.get('/api/auth/me');
+    const join = { body: me.body.user };
     expect(join.body.teamId).toBe(TEAM_OWN);
     expect(join.body.role).toBe('player');
     expect(join.body.passwordHash).toBeUndefined();
@@ -1632,7 +1639,7 @@ describe('Player team membership', () => {
 
     const player = request.agent(app);
     await player.post('/api/auth/register').send({ email: 'p@b.com', name: 'Pat', password: 'longenough' });
-    const join = await player.put('/api/auth/team').send({ teamId: TEAM_OWN });
+    const join = await player.post('/api/join-requests').send({ teamId: TEAM_OWN });
     expect(join.status).toBe(400);
     expect(join.body.error).toMatch(/playoffs/i);
 
@@ -2104,7 +2111,7 @@ describe('Weekly check-in', () => {
     const noTeam = await player.post('/api/checkin').send({ week: current.week, status: 'in' });
     expect(noTeam.status).toBe(400);
 
-    await player.put('/api/auth/team').send({ teamId: TEAM_OWN });
+    store.setUserTeam(store.getUserByEmail('p@b.com')!.id, TEAM_OWN);
     const badWeek = await player.post('/api/checkin').send({ week: 99, status: 'in' });
     expect(badWeek.status).toBe(400);
 
@@ -2127,7 +2134,7 @@ describe('Weekly check-in', () => {
     const reg = await player
       .post('/api/auth/register')
       .send({ email: 'p@b.com', name: 'Pat', password: 'longenough' });
-    await player.put('/api/auth/team').send({ teamId: TEAM_OWN });
+    store.setUserTeam(store.getUserByEmail('p@b.com')!.id, TEAM_OWN);
 
     const otherWeek = current.week + 1;
     await player.post('/api/checkin').send({ week: otherWeek, status: 'out' });
@@ -2848,5 +2855,226 @@ describe('Maintenance mode', () => {
     const publicTeams = await request(app).get('/api/teams');
     expect(publicTeams.status).toBe(200);
     expect(publicTeams.body).toHaveLength(8);
+  });
+});
+
+describe('Team join requests', () => {
+  async function registerPlayer(app: ReturnType<typeof createApp>, email: string, name = 'Pat') {
+    const agent = request.agent(app);
+    const res = await agent.post('/api/auth/register').send({ email, name, password: 'longenough' });
+    expect(res.status).toBe(201);
+    return { agent, id: res.body.id as string };
+  }
+
+  async function makeManager(
+    app: ReturnType<typeof createApp>,
+    store: LeagueStore,
+    email: string,
+    teamId: string,
+  ) {
+    store.registerUser({ email, name: 'Mgr', password: 'longenough' });
+    store.setUserRole(store.getUserByEmail(email)!.id, 'manager', teamId);
+    return loginAs(app, email, 'longenough');
+  }
+
+  it('no longer lets a player put themselves on a team directly, but leaving still works', async () => {
+    const { app, store } = makeApp();
+    const { agent, id } = await registerPlayer(app, 'p@b.com');
+
+    const direct = await agent.put('/api/auth/team').send({ teamId: TEAM_OWN });
+    expect(direct.status).toBe(403);
+    expect(store.getUserById(id)!.teamId).toBeNull();
+
+    store.setUserTeam(id, TEAM_OWN);
+    const leave = await agent.put('/api/auth/team').send({ teamId: null });
+    expect(leave.status).toBe(200);
+    expect(leave.body.teamId).toBeNull();
+  });
+
+  it('keeps an unapproved stranger out of team chat', async () => {
+    const { app } = makeApp();
+    const { agent } = await registerPlayer(app, 'stranger@b.com');
+    await agent.post('/api/join-requests').send({ teamId: TEAM_OWN });
+    const read = await agent.get(`/api/teams/${TEAM_OWN}/messages`);
+    expect(read.status).toBe(403);
+    const write = await agent.post(`/api/teams/${TEAM_OWN}/messages`).send({ text: 'hi' });
+    expect(write.status).toBe(403);
+  });
+
+  it('requires sign-in and a real team, and only players can ask', async () => {
+    const { app, store } = makeApp();
+    const anon = await request(app).post('/api/join-requests').send({ teamId: TEAM_OWN });
+    expect(anon.status).toBe(401);
+    expect((await request(app).get('/api/join-requests')).status).toBe(401);
+
+    const { agent } = await registerPlayer(app, 'p@b.com');
+    const bogus = await agent.post('/api/join-requests').send({ teamId: 'no-such-team' });
+    expect(bogus.status).toBe(400);
+    const missing = await agent.post('/api/join-requests').send({});
+    expect(missing.status).toBe(400);
+
+    const admin = await loginAs(app, 'admin@oakdale.local', 'admin-password');
+    expect((await admin.post('/api/join-requests').send({ teamId: TEAM_OWN })).status).toBe(400);
+    const manager = await makeManager(app, store, 'mgr@b.com', TEAM_OWN);
+    expect((await manager.post('/api/join-requests').send({ teamId: TEAM_OTHER })).status).toBe(400);
+  });
+
+  it('lets the team manager approve; other teams managers cannot see or answer it', async () => {
+    const { app, store } = makeApp();
+    const { agent, id } = await registerPlayer(app, 'p@b.com');
+    const ask = await agent.post('/api/join-requests').send({ teamId: TEAM_OWN });
+    expect(ask.status).toBe(201);
+    expect(ask.body).toMatchObject({ userId: id, teamId: TEAM_OWN, status: 'pending' });
+
+    const ownMgr = await makeManager(app, store, 'own@b.com', TEAM_OWN);
+    const otherMgr = await makeManager(app, store, 'other@b.com', TEAM_OTHER);
+
+    const ownList = await ownMgr.get('/api/join-requests');
+    expect(ownList.body.map((r: { id: string }) => r.id)).toEqual([ask.body.id]);
+    const otherList = await otherMgr.get('/api/join-requests');
+    expect(otherList.body).toEqual([]);
+    const mine = await agent.get('/api/join-requests');
+    expect(mine.body.map((r: { id: string }) => r.id)).toEqual([ask.body.id]);
+
+    const wrong = await otherMgr.post(`/api/join-requests/${ask.body.id}/respond`).send({ accept: true });
+    expect(wrong.status).toBe(403);
+    expect(store.getUserById(id)!.teamId).toBeNull();
+    const playerSelf = await agent.post(`/api/join-requests/${ask.body.id}/respond`).send({ accept: true });
+    expect(playerSelf.status).toBe(403);
+    expect(store.getUserById(id)!.teamId).toBeNull();
+
+    const bad = await ownMgr.post(`/api/join-requests/${ask.body.id}/respond`).send({ accept: 'yes' });
+    expect(bad.status).toBe(400);
+    const ok = await ownMgr.post(`/api/join-requests/${ask.body.id}/respond`).send({ accept: true });
+    expect(ok.status).toBe(200);
+    expect(ok.body.status).toBe('accepted');
+    expect(store.getUserById(id)!.teamId).toBe(TEAM_OWN);
+    expect((await ownMgr.get('/api/join-requests')).body).toEqual([]);
+
+    const again = await ownMgr.post(`/api/join-requests/${ask.body.id}/respond`).send({ accept: true });
+    expect(again.status).toBe(400);
+  });
+
+  it('declining leaves the player a free agent who can ask another team', async () => {
+    const { app, store } = makeApp();
+    const { agent, id } = await registerPlayer(app, 'p@b.com');
+    const ask = await agent.post('/api/join-requests').send({ teamId: TEAM_OWN });
+    const mgr = await makeManager(app, store, 'own@b.com', TEAM_OWN);
+    const declined = await mgr.post(`/api/join-requests/${ask.body.id}/respond`).send({ accept: false });
+    expect(declined.status).toBe(200);
+    expect(declined.body.status).toBe('declined');
+    expect(store.getUserById(id)!.teamId).toBeNull();
+    const second = await agent.post('/api/join-requests').send({ teamId: TEAM_OTHER });
+    expect(second.status).toBe(201);
+  });
+
+  it('keeps one open request per player and lets only that player withdraw it', async () => {
+    const { app, store } = makeApp();
+    const { agent } = await registerPlayer(app, 'p@b.com');
+    const { agent: rival } = await registerPlayer(app, 'q@b.com', 'Quinn');
+    const first = await agent.post('/api/join-requests').send({ teamId: TEAM_OWN });
+    const second = await agent.post('/api/join-requests').send({ teamId: TEAM_OTHER });
+    expect(second.status).toBe(201);
+    const open = await agent.get('/api/join-requests');
+    expect(open.body.map((r: { id: string }) => r.id)).toEqual([second.body.id]);
+
+    const stranger = await rival.delete(`/api/join-requests/${second.body.id}`);
+    expect(stranger.status).toBe(403);
+    const staleMgr = await makeManager(app, store, 'own@b.com', TEAM_OWN);
+    const stale = await staleMgr.post(`/api/join-requests/${first.body.id}/respond`).send({ accept: true });
+    expect(stale.status).toBe(400);
+
+    const withdrawn = await agent.delete(`/api/join-requests/${second.body.id}`);
+    expect(withdrawn.status).toBe(200);
+    expect(withdrawn.body.status).toBe('cancelled');
+    expect((await agent.get('/api/join-requests')).body).toEqual([]);
+  });
+
+  it('refuses a request from someone already on a team, and approval once free agency closes', async () => {
+    const { app, store } = makeApp();
+    const { agent, id } = await registerPlayer(app, 'p@b.com');
+    const ask = await agent.post('/api/join-requests').send({ teamId: TEAM_OWN });
+    const mgr = await makeManager(app, store, 'own@b.com', TEAM_OWN);
+
+    store.generateSchedule({ startDate: addUtcDays(utcToday(), -1), weeks: 1 });
+    expect(store.isFreeAgencyOpen()).toBe(false);
+    const late = await mgr.post(`/api/join-requests/${ask.body.id}/respond`).send({ accept: true });
+    expect(late.status).toBe(400);
+    expect(late.body.error).toMatch(/playoffs/i);
+    expect(store.getUserById(id)!.teamId).toBeNull();
+
+    const { app: app2, store: store2 } = makeApp();
+    const p2 = await registerPlayer(app2, 'z@b.com');
+    store2.setUserTeam(p2.id, TEAM_OTHER);
+    const onTeam = await p2.agent.post('/api/join-requests').send({ teamId: TEAM_OWN });
+    expect(onTeam.status).toBe(400);
+  });
+
+  it('clears other pending requests once a player is placed on a team', async () => {
+    const { app, store } = makeApp();
+    const { agent, id } = await registerPlayer(app, 'p@b.com');
+    const ask = await agent.post('/api/join-requests').send({ teamId: TEAM_OWN });
+    const admin = await loginAs(app, 'admin@oakdale.local', 'admin-password');
+    expect((await admin.post(`/api/join-requests/${ask.body.id}/respond`).send({ accept: true })).status).toBe(200);
+    expect(store.getUserById(id)!.teamId).toBe(TEAM_OWN);
+    expect((await agent.get('/api/join-requests')).body).toEqual([]);
+  });
+});
+
+describe('Login attempt limit', () => {
+  function limitedApp(max = 3) {
+    const store = new LeagueStore(null);
+    store.ensureAdmin('admin@oakdale.local', 'Commish', 'admin-password');
+    const app = createApp(store, { sessionSecret: 'test-secret', loginMaxFailures: max });
+    return app;
+  }
+
+  it('blocks further tries after repeated failures, even with the right password', async () => {
+    const app = limitedApp(3);
+    for (let i = 0; i < 3; i++) {
+      const bad = await request(app).post('/api/auth/login').send({ email: 'admin@oakdale.local', password: 'nope' });
+      expect(bad.status).toBe(401);
+    }
+    const blocked = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'admin@oakdale.local', password: 'admin-password' });
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('only blocks the account being guessed, and a good login resets the count', async () => {
+    const app = limitedApp(3);
+    for (let i = 0; i < 3; i++) {
+      await request(app).post('/api/auth/login').send({ email: 'admin@oakdale.local', password: 'nope' });
+    }
+    const other = await request(app).post('/api/auth/login').send({ email: 'someone@b.com', password: 'nope' });
+    expect(other.status).toBe(401);
+
+    const fresh = limitedApp(3);
+    for (let round = 0; round < 3; round++) {
+      await request(fresh).post('/api/auth/login').send({ email: 'admin@oakdale.local', password: 'nope' });
+      await request(fresh).post('/api/auth/login').send({ email: 'admin@oakdale.local', password: 'nope' });
+      const good = await request(fresh)
+        .post('/api/auth/login')
+        .send({ email: 'admin@oakdale.local', password: 'admin-password' });
+      expect(good.status).toBe(200);
+    }
+  });
+});
+
+describe('Replacing a known-public password', () => {
+  it('replaces only a password that still matches the known one', () => {
+    const store = new LeagueStore(null);
+    store.ensureAdmin('admin@oakdale.local', 'Commish', 'changeme-admin');
+    expect(store.authenticate('admin@oakdale.local', 'changeme-admin')).not.toBeNull();
+
+    expect(store.replacePasswordIfMatches('admin@oakdale.local', 'changeme-admin', 'a-strong-new-pass')).toBe(true);
+    expect(store.authenticate('admin@oakdale.local', 'changeme-admin')).toBeNull();
+    expect(store.authenticate('admin@oakdale.local', 'a-strong-new-pass')).not.toBeNull();
+
+    // A second run, or an account with a different password, is left alone.
+    expect(store.replacePasswordIfMatches('admin@oakdale.local', 'changeme-admin', 'another-pass-123')).toBe(false);
+    expect(store.authenticate('admin@oakdale.local', 'a-strong-new-pass')).not.toBeNull();
+    expect(store.replacePasswordIfMatches('nobody@oakdale.local', 'changeme-admin', 'another-pass-123')).toBe(false);
   });
 });

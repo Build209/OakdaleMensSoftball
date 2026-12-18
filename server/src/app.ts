@@ -20,6 +20,7 @@ import {
   type ScoreSide,
   type ScoreStat,
 } from './gameScoring.js';
+import { FailureLimiter } from './rateLimit.js';
 import { queuePlayerStatsSheetSync, registerPlayerStatsSheetRoutes } from './playerStatsSheetApi.js';
 import {
   collectNotifyEmails,
@@ -40,6 +41,9 @@ export interface AppOptions {
   notifyEmail?: string;
   adminEmail?: string;
   publicAppUrl?: string;
+  /** Failed logins allowed per IP+email per window before a 429. Default 8 per 15 minutes. */
+  loginMaxFailures?: number;
+  loginWindowMs?: number;
 }
 
 // Augment Express Request with the authenticated user.
@@ -64,7 +68,14 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       adminUsers: store.listUsers(),
     });
 
+  const loginLimiter = new FailureLimiter({
+    maxFailures: options.loginMaxFailures ?? 8,
+    windowMs: options.loginWindowMs ?? 15 * 60 * 1000,
+  });
+
   const app = express();
+  // Behind Fly/Render/Cloudflare the real client IP is in X-Forwarded-For.
+  if (secureCookies) app.set('trust proxy', 1);
   app.use(cors({ origin: true, credentials: true }));
   // Photos are stored as data:image URLs (up to 800000 chars), so the JSON
   // body limit has to be well above Express's 100kb default.
@@ -195,11 +206,20 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
 
   api.post('/auth/login', (req: Request, res: Response) => {
     const { email, password } = req.body ?? {};
+    const limitKey = `${req.ip}|${String(email ?? '').trim().toLowerCase()}`;
+    const wait = loginLimiter.retryAfterSeconds(limitKey);
+    if (wait > 0) {
+      res.setHeader('Retry-After', String(wait));
+      res.status(429).json({ error: 'Too many failed sign-in attempts. Try again in a few minutes.' });
+      return;
+    }
     const user = store.authenticate(email, password);
     if (!user) {
+      loginLimiter.recordFailure(limitKey);
       res.status(401).json({ error: 'Invalid email or password' });
       return;
     }
+    loginLimiter.reset(limitKey);
     setSessionCookie(res, user.id);
     res.json(user);
   });
@@ -247,12 +267,17 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       res.status(400).json({ error: 'teamId must be a string or null' });
       return;
     }
+    if (teamId !== null) {
+      // Joining needs the team's approval; see POST /join-requests.
+      res.status(403).json({ error: 'Request to join instead — a team manager has to approve new players.' });
+      return;
+    }
     if (!store.isFreeAgencyOpen()) {
       res.status(400).json({ error: 'Free agency closed when playoffs begin' });
       return;
     }
     try {
-      const updated = store.setUserTeam(req.user!.id, teamId);
+      const updated = store.setUserTeam(req.user!.id, null);
       res.json(updated);
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -301,6 +326,43 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
     } catch (err) {
       const message = (err as Error).message;
       res.status(message.includes('only review') ? 403 : 400).json({ error: message });
+    }
+  });
+
+  // ---- Join requests (player asks; manager/admin approves) ---------------
+
+  api.get('/join-requests', requireAuth, (req: Request, res: Response) => {
+    res.json(store.listJoinRequests(req.user!));
+  });
+
+  api.post('/join-requests', requireAuth, (req: Request, res: Response) => {
+    try {
+      res.status(201).json(store.createJoinRequest(req.user!, (req.body ?? {}).teamId));
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.post('/join-requests/:id/respond', requireAuth, (req: Request, res: Response) => {
+    const accept = (req.body ?? {}).accept;
+    if (typeof accept !== 'boolean') {
+      res.status(400).json({ error: 'accept must be true or false' });
+      return;
+    }
+    try {
+      res.json(store.respondJoinRequest(req.user!, req.params.id, accept));
+    } catch (err) {
+      const message = (err as Error).message;
+      res.status(message.includes('only respond') ? 403 : 400).json({ error: message });
+    }
+  });
+
+  api.delete('/join-requests/:id', requireAuth, (req: Request, res: Response) => {
+    try {
+      res.json(store.cancelJoinRequest(req.user!, req.params.id));
+    } catch (err) {
+      const message = (err as Error).message;
+      res.status(message.includes('only cancel') ? 403 : 400).json({ error: message });
     }
   });
 

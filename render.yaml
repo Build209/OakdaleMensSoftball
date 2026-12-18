@@ -20,6 +20,8 @@ services:
         value: "22"
       - key: SESSION_SECRET
         generateValue: true
+      - key: SEED_DEMO_USERS
+        value: "false"
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_NAME

@@ -19,20 +19,36 @@ const store = new LeagueStore(dataDir);
 // Bootstrap the commissioner (admin) account from the environment.
 const adminEmail = process.env.ADMIN_EMAIL || 'admin@oakdale.local';
 const adminName = process.env.ADMIN_NAME || 'League Commissioner';
+const isProduction = process.env.NODE_ENV === 'production';
 let adminPassword = process.env.ADMIN_PASSWORD;
-if (!adminPassword) {
+if (!adminPassword || adminPassword === 'changeme-admin') {
+  if (isProduction) {
+    // The default is public in the source code, so never let production run with it.
+    console.error(
+      '[oakdale-softball] Refusing to start: set a strong ADMIN_PASSWORD (the built-in default is public).',
+    );
+    process.exit(1);
+  }
   adminPassword = 'changeme-admin';
   console.warn(
-    '[oakdale-softball] ADMIN_PASSWORD not set — using default "changeme-admin". Set ADMIN_PASSWORD in production.',
+    '[oakdale-softball] ADMIN_PASSWORD not set — using dev default "changeme-admin". Fine locally, never in production.',
   );
 }
 const admin = store.ensureAdmin(adminEmail, adminName, adminPassword);
 console.log(`[oakdale-softball] Admin account: ${admin.email}`);
+// An admin account created earlier with the public default keeps that password
+// even after ADMIN_PASSWORD is set, so replace it with the configured one.
+if (isProduction && store.replacePasswordIfMatches(adminEmail, 'changeme-admin', adminPassword)) {
+  console.warn('[oakdale-softball] Admin account still used the public default password; replaced it with ADMIN_PASSWORD.');
+}
 
-// Demo accounts (admin / team manager / player) are for testing.
-// Disable with SEED_DEMO_USERS=false in production.
+// Demo accounts (team manager / player) are for testing and have public passwords.
+// Local dev creates them by default; production only if SEED_DEMO_USERS=true.
 // Create-only: existing demo accounts are never overwritten on restart.
-if (process.env.SEED_DEMO_USERS !== 'false') {
+const seedDemo = isProduction
+  ? process.env.SEED_DEMO_USERS === 'true'
+  : process.env.SEED_DEMO_USERS !== 'false';
+if (seedDemo) {
   const seeded = seedDemoUsers(store, {
     managerEmail: process.env.DEMO_MANAGER_EMAIL || 'manager@oakdale.local',
     managerName: process.env.DEMO_MANAGER_NAME || 'Team Manager (demo)',
@@ -63,6 +79,10 @@ if (mailer.configured) {
 }
 
 const sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret && isProduction) {
+  console.error('[oakdale-softball] Refusing to start: set SESSION_SECRET so logins survive restarts.');
+  process.exit(1);
+}
 if (!sessionSecret) {
   console.warn(
     '[oakdale-softball] SESSION_SECRET not set — generating an ephemeral secret (sessions reset on restart). Set SESSION_SECRET in production.',
