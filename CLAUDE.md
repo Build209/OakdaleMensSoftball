@@ -25,8 +25,9 @@ This folder is a copy of `main`. To connect it to GitHub so you can pull and pus
     git remote add origin https://github.com/Build209/OakdaleMensSoftball.git
     git fetch origin
     git reset origin/main
+    git checkout -- .
 
-After that `git status` should be clean, and `git pull` brings in new changes.
+The last line restores `.github/workflows/fly-deploy.yml`, which could not be copied onto this PC by Claude (workflow files are protected). After that `git status` should be clean, and `git pull` brings in new changes.
 
 ## Known leftovers
 - Vite 5 and Vitest 2 (dev tools only) have advisories; upgrading them is a major version change, planned with the redesign.
