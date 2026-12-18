@@ -2967,6 +2967,19 @@ export class LeagueStore {
   }
 
   /**
+   * Force an existing account's password (used for admin recovery at startup
+   * when RESET_ADMIN_PASSWORD=true). Returns false if the account is missing.
+   */
+  setPasswordByEmail(email: string, newPassword: string): boolean {
+    const user = this.getUserByEmail(email);
+    if (!user) return false;
+    if (!newPassword || newPassword.length < 8) throw new Error('Password must be at least 8 characters');
+    user.passwordHash = hashPassword(newPassword);
+    this.updateUserRow(user);
+    return true;
+  }
+
+  /**
    * Create a user if missing, or align an existing account's role/teamId.
    * Passwords are hashed on create; an existing user's password is left alone.
    */

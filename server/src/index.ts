@@ -42,6 +42,15 @@ if (isProduction && store.replacePasswordIfMatches(adminEmail, 'changeme-admin',
   console.warn('[oakdale-softball] Admin account still used the public default password; replaced it with ADMIN_PASSWORD.');
 }
 
+// Recovery: if the admin password is forgotten, set RESET_ADMIN_PASSWORD=true
+// together with a new ADMIN_PASSWORD, deploy once, then remove the flag.
+if (process.env.RESET_ADMIN_PASSWORD === 'true') {
+  store.setPasswordByEmail(adminEmail, adminPassword);
+  console.warn(
+    `[oakdale-softball] RESET_ADMIN_PASSWORD is on: ${adminEmail} now uses ADMIN_PASSWORD. Remove RESET_ADMIN_PASSWORD so it does not reset on every restart.`,
+  );
+}
+
 // Demo accounts (team manager / player) are for testing and have public passwords.
 // Local dev creates them by default; production only if SEED_DEMO_USERS=true.
 // Create-only: existing demo accounts are never overwritten on restart.

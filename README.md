@@ -76,6 +76,7 @@ Do not commit the key. Until those secrets exist, use **Preview rows** or **Down
 ## Security notes
 
 - In production (`NODE_ENV=production`) the server **refuses to start** without a real `ADMIN_PASSWORD` (not the old default) and a `SESSION_SECRET`.
+- Forgot the admin password? Changing `ADMIN_PASSWORD` alone does not change an existing account. Set `RESET_ADMIN_PASSWORD=true` and a new `ADMIN_PASSWORD`, deploy once, sign in, then remove `RESET_ADMIN_PASSWORD`.
 - Demo accounts are only created locally. In production they need `SEED_DEMO_USERS=true`, which you should never set on a real site.
 - Joining a team is a request that the team's manager (or an admin) approves; players can still leave on their own.
 - Sign-in is limited to 8 failed attempts per email and IP address per 15 minutes (in memory, resets on restart).

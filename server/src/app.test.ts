@@ -3078,3 +3078,15 @@ describe('Replacing a known-public password', () => {
     expect(store.replacePasswordIfMatches('nobody@oakdale.local', 'changeme-admin', 'another-pass-123')).toBe(false);
   });
 });
+
+describe('Admin password recovery', () => {
+  it('sets a new password for an existing account and rejects short ones', () => {
+    const store = new LeagueStore(null);
+    store.ensureAdmin('admin@oakdale.local', 'Commish', 'forgotten-old-pass');
+    expect(store.setPasswordByEmail('admin@oakdale.local', 'brand-new-pass-1')).toBe(true);
+    expect(store.authenticate('admin@oakdale.local', 'forgotten-old-pass')).toBeNull();
+    expect(store.authenticate('admin@oakdale.local', 'brand-new-pass-1')).not.toBeNull();
+    expect(() => store.setPasswordByEmail('admin@oakdale.local', 'short')).toThrow();
+    expect(store.setPasswordByEmail('nobody@oakdale.local', 'brand-new-pass-1')).toBe(false);
+  });
+});
