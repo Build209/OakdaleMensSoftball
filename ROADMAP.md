@@ -14,11 +14,19 @@ Decisions so far: any league can sign up (multi-league), wrap the existing web a
 - [ ] Make the GitHub repo private if it does not need to be public
 
 ## Phase 1: Multi-league
-- Add a `leagues` table; every team, game, user role, rule, landing page and theme belongs to a league
-- A person has one account and can belong to several leagues, with a role in each (admin / manager / player)
-- League creation flow, invite links and codes for players, per-league admin
-- Stats-sheet sync and email settings become per-league
-- Move from SQLite on one server to a hosted database (Postgres) before real traffic
+Design: one database per league (not one shared database with a league column). Leagues cannot read each other's data by construction, a league can be exported or deleted as a single file (needed for store account-deletion rules), and the existing 3,400-line data layer did not have to be rewritten.
+
+Done (server, merged, not yet used by the app):
+- League directory, `/api/l/<slug>/...` routing, per-league session key and cookie, blank-league creation, gated sign-up (`ALLOW_LEAGUE_SIGNUP`), per-league nightly backups
+- The original Oakdale league is untouched: same file, same routes, same logins
+
+Next:
+- App screens: create a league, pick a league, league-aware links (`/l/<slug>`)
+- Branding per league: the app still has Oakdale and Kerr Park wording in the screens
+- One account across leagues (a shared identity table), invite links and codes for players
+- Per-league stats-sheet sync and email settings
+- Rate limits and abuse controls before sign-up is opened publicly
+- Revisit Postgres only if one server stops being enough (hundreds of active leagues)
 
 ## Phase 2: Redesign
 - Phone-first navigation (bottom tabs), consistent components, dark mode
