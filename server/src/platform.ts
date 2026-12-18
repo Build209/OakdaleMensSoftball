@@ -4,6 +4,7 @@ import cors from 'cors';
 import { createApp, type AppOptions } from './app.js';
 import { SESSION_COOKIE } from './auth.js';
 import { DEFAULT_LEAGUE_SLUG, LeagueError, type LeagueRegistry } from './leagues.js';
+import { publicAppUrlFrom } from './mailer.js';
 import { FailureLimiter } from './rateLimit.js';
 
 export interface PlatformOptions extends AppOptions {
@@ -44,10 +45,11 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
         clientDist: undefined,
         sessionSecret: leagueSecret(master, slug),
         cookieName: `${SESSION_COOKIE}_${slug}`,
+        leagueName: info?.name,
         // Never notify the Oakdale commissioner about another league's sign-ups.
         notifyEmail: '',
         adminEmail: info?.ownerEmail ?? '',
-        publicAppUrl: options.publicAppUrl ? `${options.publicAppUrl.replace(/\/$/, '')}/l/${slug}` : undefined,
+        publicAppUrl: `${(options.publicAppUrl ?? publicAppUrlFrom()).replace(/\/+$/, '')}/l/${slug}`,
       });
       entry.app = app;
     }

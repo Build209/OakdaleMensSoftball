@@ -29,7 +29,7 @@ export async function syncPlayerStatsSheet(
   values: PlayerStatsWorkbook['values'];
 }> {
   const book = store.buildPlayerStatsWorkbook();
-  const configured = googleSheetsConfigured();
+  const configured = googleSheetsConfigured() && store.sheetsSyncAllowed();
   if (options.dryRun || !configured) {
     store.setSheetsSettings({
       spreadsheetId: book.spreadsheetId,
@@ -37,7 +37,9 @@ export async function syncPlayerStatsSheet(
       lastSyncStatus: 'dry-run',
       lastSyncError: configured
         ? null
-        : 'Google credentials are not set. Download the CSV or add GOOGLE_SERVICE_ACCOUNT_JSON.',
+        : !store.sheetsSyncAllowed()
+          ? 'Google Sheets sync is not available for this league yet. Download the CSV instead.'
+          : 'Google credentials are not set. Download the CSV or add GOOGLE_SERVICE_ACCOUNT_JSON.',
       lastSyncPlayerCount: book.playerCount,
     });
     return {
@@ -100,7 +102,7 @@ export async function syncPlayerStatsSheet(
 }
 
 export function queuePlayerStatsSheetSync(store: LeagueStore): void {
-  if (!googleSheetsConfigured()) return;
+  if (!googleSheetsConfigured() || !store.sheetsSyncAllowed()) return;
   setImmediate(() => {
     void syncPlayerStatsSheet(store, { dryRun: false }).catch((err) => {
       console.warn('[sheets] post-game sync failed:', (err as Error).message);
@@ -121,7 +123,7 @@ export function registerPlayerStatsSheetRoutes(
       spreadsheetId: settings.spreadsheetId,
       spreadsheetUrl: spreadsheetUrlFor(settings.spreadsheetId),
       tab: book.tab,
-      configured: googleSheetsConfigured(),
+      configured: googleSheetsConfigured() && store.sheetsSyncAllowed(),
       lastSyncAt: settings.lastSyncAt,
       lastSyncStatus: settings.lastSyncStatus,
       lastSyncError: settings.lastSyncError,

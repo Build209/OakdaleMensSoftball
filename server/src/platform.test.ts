@@ -2,10 +2,12 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LeagueRegistry, slugify, validateSlug } from './leagues.js';
 import { createPlatformApp } from './platform.js';
+import { syncPlayerStatsSheet } from './playerStatsSheetApi.js';
 import { LeagueStore } from './store.js';
+import type { Mailer, MailMessage } from './mailer.js';
 
 const open: LeagueRegistry[] = [];
 afterEach(() => {
@@ -19,7 +21,7 @@ afterEach(() => {
   }
 });
 
-function setup(opts: { signup?: boolean; maxOpen?: number; dir?: string } = {}) {
+function setup(opts: { signup?: boolean; maxOpen?: number; dir?: string; mailer?: Mailer } = {}) {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'oakdale-platform-'));
   const store = new LeagueStore(dir);
   store.ensureAdmin('admin@oakdale.local', 'Commish', 'oakdale-admin-pass');
@@ -28,6 +30,9 @@ function setup(opts: { signup?: boolean; maxOpen?: number; dir?: string } = {}) 
   const app = createPlatformApp(registry, {
     sessionSecret: 'test-master-secret',
     allowLeagueSignup: opts.signup ?? true,
+    mailer: opts.mailer,
+    notifyEmail: 'oakdale-notify@oakdale.example',
+    adminEmail: 'oakdale-admin@oakdale.example',
   });
   return { dir, store, registry, app };
 }
@@ -228,4 +233,84 @@ describe('Many leagues on one server', () => {
     expect(manifest.body.scope).toBe('/l/tuesday-night-slowpitch/');
     expect((await request(app).get('/api/l/nope-league/manifest.webmanifest')).status).toBe(404);
   });
+
+  it('keeps another league\'s emails and schedule defaults free of Oakdale', async () => {
+    const sent: MailMessage[] = [];
+    const mailer: Mailer = {
+      configured: true,
+      transport: 'resend',
+      from: "Oakdale Men's Softball <noreply@test.dev>",
+      async send(m) {
+        sent.push(m);
+      },
+    };
+    const { app, registry } = setup({ mailer });
+    await request(app).post('/api/leagues').send(newLeague);
+
+    // A player joins the new league: they get a welcome, and only that league's commissioner is told.
+    const reg = await request(app)
+      .post('/api/l/tuesday-night-slowpitch/auth/register')
+      .send({ email: 'pat@example.com', name: 'Pat Lee', password: 'player-pass-123' });
+    expect(reg.status).toBe(201);
+    expect(sent.map((m) => m.to).sort()).toEqual(['boss@example.com', 'pat@example.com']);
+    for (const m of sent) {
+      expect(m.fromName).toBe('Tuesday Night Slowpitch');
+      expect(m.text + m.html + m.subject).not.toMatch(/Oakdale|Kerr Park/);
+    }
+    expect(sent.find((m) => m.to === 'pat@example.com')!.text).toContain('/l/tuesday-night-slowpitch');
+
+    // The same signup in Oakdale still behaves as before.
+    sent.length = 0;
+    await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'sam@example.com', name: 'Sam Roe', password: 'player-pass-123' });
+    const welcome = sent.find((m) => m.to === 'sam@example.com')!;
+    expect(welcome.subject).toBe("Welcome to Oakdale Men's Softball");
+    expect(welcome.text).toContain('Kerr Park');
+    expect(sent.map((m) => m.to)).toContain('oakdale-notify@oakdale.example');
+
+    // A generated schedule in the new league has no Kerr Park.
+    const store = registry.getStore('tuesday-night-slowpitch')!;
+    store.createTeam('Aces');
+    store.createTeam('Bombers');
+    const games = store.generateSchedule();
+    expect(games.length).toBeGreaterThan(0);
+    expect(new Set(games.map((g) => g.location))).toEqual(new Set(['TBD']));
+    expect(registry.getStore('oakdale')!.defaultLocation()).toBe('Kerr Park');
+  });
+
+  it('never writes another league\'s data to the Oakdale spreadsheet', async () => {
+    const prevId = process.env.SPREADSHEET_ID;
+    const prevCreds = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+    process.env.SPREADSHEET_ID = 'OAKDALE-SHEET-ID';
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify({
+      client_email: 'svc@test.iam.gserviceaccount.com',
+      private_key: '-----BEGIN PRIVATE KEY-----\nnot-a-real-key\n-----END PRIVATE KEY-----',
+    });
+    const fetchSpy = vi.fn(async () => {
+      throw new Error('network must not be used');
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      const { app, registry } = setup();
+      await request(app).post('/api/leagues').send(newLeague);
+      const store = registry.getStore('tuesday-night-slowpitch')!;
+      expect(store.getSheetsSettings().spreadsheetId).toBe('');
+      expect(store.setSheetsSettings({ spreadsheetId: '' }).spreadsheetId).toBe('');
+      const result = await syncPlayerStatsSheet(store, { dryRun: false });
+      expect(result.wrote).toBe(false);
+      expect(result.configured).toBe(false);
+      expect(JSON.stringify(result)).not.toContain('OAKDALE-SHEET-ID');
+      expect(fetchSpy).not.toHaveBeenCalled();
+      // The original league still gets the env spreadsheet.
+      expect(registry.getStore('oakdale')!.getSheetsSettings().spreadsheetId).toBe('OAKDALE-SHEET-ID');
+    } finally {
+      vi.unstubAllGlobals();
+      if (prevId === undefined) delete process.env.SPREADSHEET_ID;
+      else process.env.SPREADSHEET_ID = prevId;
+      if (prevCreds === undefined) delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+      else process.env.GOOGLE_SERVICE_ACCOUNT_JSON = prevCreds;
+    }
+  });
 });
+

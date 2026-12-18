@@ -8,6 +8,7 @@ import {
   sendSignupNotifications,
   buildSignupNotifyEmail,
   buildWelcomeEmail,
+  formatFrom,
 } from './mailer.js';
 import type { Mailer, MailMessage } from './mailer.js';
 
@@ -206,3 +207,36 @@ describe('sendSignupNotifications', () => {
     );
   });
 });
+
+describe('Other leagues\' email', () => {
+  it('swaps the sender name and keeps the address', () => {
+    expect(formatFrom("Oakdale Men's Softball <noreply@test.dev>", 'Friday Night')).toBe(
+      '"Friday Night" <noreply@test.dev>',
+    );
+    expect(formatFrom('noreply@test.dev', 'Friday Night')).toBe('"Friday Night" <noreply@test.dev>');
+    expect(formatFrom("Oakdale <noreply@test.dev>", undefined)).toBe('Oakdale <noreply@test.dev>');
+  });
+
+  it('cannot be used to inject headers or break the address', () => {
+    const out = formatFrom('Oakdale <noreply@test.dev>', 'Evil"\r\nBcc: x@y.z <a@b.c>');
+    expect(out).not.toMatch(/[\r\n]/);
+    expect(out.endsWith(' <noreply@test.dev>')).toBe(true);
+    expect(out.match(/</g)).toHaveLength(1);
+    expect(out.match(/"/g)).toHaveLength(2);
+  });
+
+  it('welcomes players to their own league, with no Oakdale or Kerr Park wording', () => {
+    const mail = buildWelcomeEmail({ name: 'Pat Lee', email: 'pat@example.com' }, 'https://x.test/l/friday', {
+      name: 'Friday Night',
+    });
+    expect(mail.subject).toBe('Welcome to Friday Night');
+    expect(mail.fromName).toBe('Friday Night');
+    expect(mail.text + mail.html).not.toMatch(/Oakdale|Kerr Park/);
+    expect(mail.text).toContain('https://x.test/l/friday');
+    const oakdale = buildWelcomeEmail({ name: 'Pat Lee', email: 'pat@example.com' }, 'https://x.test');
+    expect(oakdale.subject).toBe("Welcome to Oakdale Men's Softball");
+    expect(oakdale.text).toContain('See you at Kerr Park.');
+    expect(oakdale.fromName).toBeUndefined();
+  });
+});
+

@@ -23,7 +23,9 @@ Done (server, merged, not yet used by the app):
 Done (app, merged, not yet deployed): `/leagues` page to find a league or start one, league-aware links (`/l/<slug>`), per-league title, install-to-home-screen manifest and names, no Oakdale or Kerr Park wording in other leagues' screens.
 
 Next:
-- Default game location for new leagues (the server still fills in "Kerr Park" when a game has none)
+- Schedule builder for other leagues: the generator still assumes Wednesday nights, 11 weeks and Oakdale's fields and times
+- Per-league Google Sheets sync (today it is Oakdale only; other leagues get the CSV download)
+- Decide who pays for email from other leagues (it currently goes through the platform's mail account)
 - Link to `/leagues` from somewhere discoverable (kept off Oakdale's screens on purpose)
 - One account across leagues (a shared identity table), invite links and codes for players
 - Per-league stats-sheet sync and email settings

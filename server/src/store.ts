@@ -761,6 +761,24 @@ export class LeagueStore {
     this.upgradeBeerLeagueCopy();
   }
 
+  /**
+   * Google Sheets sync uses the server's Google access and the Oakdale spreadsheet,
+   * so it is limited to the original Oakdale league. Other leagues use the CSV download.
+   */
+  sheetsSyncAllowed(): boolean {
+    return this.getCustomLeagueName() === null;
+  }
+
+  /** The env spreadsheet belongs to Oakdale; other leagues never inherit it. */
+  private defaultSpreadsheetId(): string {
+    return this.sheetsSyncAllowed() ? envSpreadsheetId() : '';
+  }
+
+  /** Game location used when none is given: Kerr Park is only the original Oakdale league's field. */
+  defaultLocation(): string {
+    return this.getCustomLeagueName() ? 'TBD' : DEFAULT_LOCATION;
+  }
+
   /** Name of a league created from scratch (not the original Oakdale league), if any. */
   getCustomLeagueName(): string | null {
     const row = this.db.prepare("SELECT value FROM settings WHERE key = 'customLeague'").get() as
@@ -1268,14 +1286,14 @@ export class LeagueStore {
     const row = this.db.prepare("SELECT value FROM settings WHERE key = 'sheets'").get() as
       | { value: string }
       | undefined;
-    return parseSheetsSettings(row?.value, envSpreadsheetId());
+    return parseSheetsSettings(row?.value, this.defaultSpreadsheetId());
   }
 
   setSheetsSettings(partial: Partial<SheetsSettings>): SheetsSettings {
     const next = { ...this.getSheetsSettings(), ...partial };
     if (partial.spreadsheetId !== undefined) {
       const id = String(partial.spreadsheetId ?? '').trim();
-      next.spreadsheetId = id || envSpreadsheetId();
+      next.spreadsheetId = id || this.defaultSpreadsheetId();
     }
     this.db
       .prepare(
@@ -1372,7 +1390,10 @@ export class LeagueStore {
     if (teams.length < 2) {
       throw new Error('Need at least two teams to generate a schedule');
     }
-    const games = generateRoundRobin(teams.map(teamFromRow), options);
+    const games = generateRoundRobin(teams.map(teamFromRow), {
+      ...options,
+      location: options.location ?? this.defaultLocation(),
+    });
     const insert = this.db.prepare(
       `INSERT INTO games (id, date, homeTeamId, awayTeamId, homeScore, awayScore, played, field, time, location, week)
        VALUES (@id, @date, @homeTeamId, @awayTeamId, @homeScore, @awayScore, @played, @field, @time, @location, @week)`,

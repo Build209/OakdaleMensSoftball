@@ -8,6 +8,8 @@ export interface MailMessage {
   text: string;
   html: string;
   replyTo?: string;
+  /** Display name for the sender (other leagues' mail must not say it is from Oakdale). */
+  fromName?: string;
 }
 
 export interface Mailer {
@@ -78,6 +80,14 @@ export function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/** The sender address with its display name swapped for `fromName` (safe against header tricks). */
+export function formatFrom(defaultFrom: string, fromName?: string): string {
+  if (!fromName) return defaultFrom;
+  const addr = /<([^<>]+)>\s*$/.exec(defaultFrom)?.[1] ?? defaultFrom.trim();
+  const name = fromName.replace(/[\r\n"<>\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return name ? `"${name}" <${addr}>` : defaultFrom;
+}
+
 export function defaultMailFrom(env: NodeJS.ProcessEnv = process.env): string {
   const configured = (env.MAIL_FROM ?? '').trim();
   if (configured) return configured;
@@ -98,29 +108,36 @@ function publicHost(url: string | undefined): string {
   }
 }
 
+/**
+ * `league` is set for leagues other than the original Oakdale league; their
+ * mail never mentions Oakdale or Kerr Park.
+ */
 export function buildWelcomeEmail(
   user: { name: string; email: string },
   publicAppUrl: string,
+  league?: { name: string },
 ): MailMessage {
   const first = user.name.trim().split(/\s+/)[0] || 'there';
   const url = publicAppUrl.replace(/\/+$/, '');
+  const name = league?.name ?? "Oakdale Men's Softball";
+  const closing = league ? null : 'See you at Kerr Park.';
   return {
     to: user.email,
-    subject: "Welcome to Oakdale Men's Softball",
+    subject: `Welcome to ${name}`,
     text: [
       `Hey ${first},`,
       '',
-      "Your Oakdale Men's Softball player account is ready.",
+      `Your ${name} player account is ready.`,
       `Sign in at ${url} to see your team, next game, and check in.`,
-      '',
-      'See you at Kerr Park.',
+      ...(closing ? ['', closing] : []),
     ].join('\n'),
     html: [
       `<p>Hey ${escapeHtml(first)},</p>`,
-      `<p>Your Oakdale Men's Softball player account is ready.</p>`,
+      `<p>Your ${escapeHtml(name)} player account is ready.</p>`,
       `<p><a href="${escapeHtml(url)}">Sign in</a> to see your team, next game, and check in.</p>`,
-      '<p>See you at Kerr Park.</p>',
+      ...(closing ? [`<p>${closing}</p>`] : []),
     ].join(''),
+    ...(league ? { fromName: league.name } : {}),
   };
 }
 
@@ -144,11 +161,12 @@ export function buildSignupNotifyEmail(
   };
 }
 
-export function buildTestEmail(to: string, publicAppUrl: string): MailMessage {
+export function buildTestEmail(to: string, publicAppUrl: string, league?: { name: string }): MailMessage {
   const url = publicAppUrl.replace(/\/+$/, '');
   return {
     to,
-    subject: "Oakdale Men's Softball mail test",
+    ...(league ? { fromName: league.name } : {}),
+    subject: `${league?.name ?? "Oakdale Men's Softball"} mail test`,
     text: `Signup email notifications are working. League site: ${url}`,
     html: `<p>Signup email notifications are working.</p><p><a href="${escapeHtml(url)}">${escapeHtml(url)}</a></p>`,
   };
@@ -169,18 +187,20 @@ export async function sendSignupNotifications(options: {
   user: { name: string; email: string };
   notifyEmails: string[];
   publicAppUrl: string;
+  league?: { name: string };
 }): Promise<{ welcome: boolean; notified: string[] }> {
   const result = { welcome: false, notified: [] as string[] };
   if (!options.mailer.configured) return result;
 
   const replyTo = options.notifyEmails[0];
   if (isDeliverableEmail(options.user.email)) {
-    const welcome = buildWelcomeEmail(options.user, options.publicAppUrl);
+    const welcome = buildWelcomeEmail(options.user, options.publicAppUrl, options.league);
     if (replyTo) welcome.replyTo = replyTo;
     result.welcome = await trySend(options.mailer, welcome, `welcome email to ${welcome.to}`);
   }
 
   const notify = buildSignupNotifyEmail(options.user, options.publicAppUrl);
+  if (options.league) notify.fromName = options.league.name;
   if (replyTo) notify.replyTo = replyTo;
   for (const to of options.notifyEmails) {
     if (to === options.user.email.toLowerCase()) continue;
@@ -217,7 +237,7 @@ class ResendMailer implements Mailer {
         'User-Agent': USER_AGENT,
       },
       body: JSON.stringify({
-        from: this.from,
+        from: formatFrom(this.from, message.fromName),
         to: [message.to],
         subject: message.subject,
         text: message.text,
@@ -262,7 +282,7 @@ class SmtpMailer implements Mailer {
       auth: this.smtp.user ? { user: this.smtp.user, pass: this.smtp.pass } : undefined,
     });
     await transporter.sendMail({
-      from: this.from,
+      from: formatFrom(this.from, message.fromName),
       to: message.to,
       subject: message.subject,
       text: message.text,

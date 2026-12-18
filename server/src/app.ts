@@ -46,6 +46,8 @@ export interface AppOptions {
   loginWindowMs?: number;
   /** Session cookie name; leagues on one server each get their own so logins never mix. */
   cookieName?: string;
+  /** Set for leagues other than Oakdale so their emails use the league's own name. */
+  leagueName?: string;
 }
 
 // Augment Express Request with the authenticated user.
@@ -196,6 +198,7 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
           user,
           notifyEmails: notifyEmails(),
           publicAppUrl,
+          league: options.leagueName ? { name: options.leagueName } : undefined,
         });
       } catch (mailErr) {
         console.error('[oakdale-softball] signup email failed', mailErr);
@@ -1014,7 +1017,7 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       return;
     }
     try {
-      await mailer.send(buildTestEmail(to, publicAppUrl));
+      await mailer.send(buildTestEmail(to, publicAppUrl, options.leagueName ? { name: options.leagueName } : undefined));
       res.json({ ok: true, to });
     } catch (err) {
       res.status(502).json({ error: (err as Error).message });
