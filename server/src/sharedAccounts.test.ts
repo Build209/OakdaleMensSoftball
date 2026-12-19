@@ -42,6 +42,7 @@ const league = {
   adminName: 'The Boss',
   adminPassword: 'boss-password-1',
   city: 'Modesto',
+  fieldAddress: '100 Park Rd',
   state: 'CA',
 };
 const SLUG = 'tuesday-night-slowpitch';
@@ -300,6 +301,7 @@ describe('League list and search', () => {
       name: 'Alpha Co-ed League',
       adminEmail: 'alpha@example.com',
       city: 'Reno',
+      fieldAddress: '100 Park Rd',
       state: 'Nevada',
       description: 'Sunday co-ed slowpitch',
     }).expect(201);
@@ -314,6 +316,7 @@ describe('League list and search', () => {
       slug: 'alpha-co-ed-league',
       name: 'Alpha Co-ed League',
       city: 'Reno',
+      fieldAddress: '100 Park Rd',
       state: 'NV',
       description: 'Sunday co-ed slowpitch',
       lat: expect.any(Number), // Reno, NV is on the map
@@ -423,6 +426,7 @@ describe('Map positions', () => {
       name: 'Nowhere Ballclub',
       adminEmail: 'other@example.com',
       city: 'Zzyzxville',
+      fieldAddress: '100 Park Rd',
     }).expect(201);
     const list = (await request(app).get('/api/leagues')).body as Array<{ slug: string; lat: number | null; lng: number | null }>;
     const by = (slug: string) => list.find((l) => l.slug === slug)!;

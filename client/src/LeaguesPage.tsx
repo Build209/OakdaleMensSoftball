@@ -23,6 +23,7 @@ export default function LeaguesPage() {
   const [slugEdited, setSlugEdited] = useState(false);
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
+  const [fieldAddress, setFieldAddress] = useState('');
   const [description, setDescription] = useState('');
   const [adminName, setAdminName] = useState('');
   const [email, setEmail] = useState('');
@@ -64,6 +65,7 @@ export default function LeaguesPage() {
         adminPassword: password,
         city,
         state,
+        fieldAddress,
         description: description.trim() || undefined,
       });
       setCreated(league);
@@ -161,6 +163,19 @@ export default function LeaguesPage() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label>
+              Field address
+              <input
+                value={fieldAddress}
+                onChange={(e) => setFieldAddress(e.target.value)}
+                minLength={5}
+                maxLength={160}
+                autoComplete="street-address"
+                placeholder="Park name and street address"
+                required
+              />
+              <small className="muted-copy">Where your league plays. Every league needs one, and you can change it later.</small>
             </label>
             <label>
               About the league (optional)

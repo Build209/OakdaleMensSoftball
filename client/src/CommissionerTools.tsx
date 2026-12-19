@@ -3,7 +3,14 @@ import { api, type Game, type ManagerAuthorization, type Notice, type Team } fro
 import { useAuth } from './auth';
 import { fileToLogoDataUrl } from './image';
 import LeagueAvatar from './LeagueAvatar';
-import { currentLeagueSlug, DEFAULT_LEAGUE, fetchLeaguePublic, LOGO_CHANGED_EVENT } from './league';
+import {
+  currentLeagueSlug,
+  DEFAULT_LEAGUE,
+  directionsUrl,
+  fetchLeaguePublic,
+  FIELD_ADDRESS_CHANGED_EVENT,
+  LOGO_CHANGED_EVENT,
+} from './league';
 
 const NOTICE_MAX = 500;
 
@@ -961,5 +968,118 @@ export function LeagueLogoPanel() {
       {message && <p className="message">{message}</p>}
       {error && <p className="error">{error}</p>}
     </div>
+  );
+}
+
+/** Where the league plays. Required: the commissioner keeps it up to date. */
+export function FieldAddressPanel() {
+  const slug = currentLeagueSlug() ?? DEFAULT_LEAGUE;
+  const [saved, setSaved] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    void fetchLeaguePublic(slug).then((league) => {
+      setSaved(league?.fieldAddress ?? null);
+      setDraft(league?.fieldAddress ?? '');
+      setLoaded(true);
+    });
+  }, [slug]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.setFieldAddress(draft);
+      const clean = draft.replace(/\s+/g, ' ').trim();
+      setSaved(clean);
+      setDraft(clean);
+      setMessage('Field address saved.');
+      window.dispatchEvent(new Event(FIELD_ADDRESS_CHANGED_EVENT));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="field-address-panel" onSubmit={save}>
+      <h3>Field address</h3>
+      <p className="theme-help">
+        Required. Players see this on their home screen with a Directions link. Please keep it current.
+      </p>
+      {loaded && !saved && (
+        <p className="error" role="alert">
+          Your league does not have a field address yet. Please add one.
+        </p>
+      )}
+      <label>
+        Address of the field or park
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          minLength={5}
+          maxLength={160}
+          placeholder="Park name and street address"
+          required
+        />
+      </label>
+      <button type="submit" className="primary-btn" disabled={busy || !loaded}>
+        {busy ? 'Saving…' : 'Save address'}
+      </button>
+      {message && <p className="message">{message}</p>}
+      {error && <p className="error">{error}</p>}
+    </form>
+  );
+}
+
+/** Home screen card: where the league plays, with a Directions link. Admins are reminded when it is missing. */
+export function WhereWePlayCard() {
+  const { user } = useAuth();
+  const slug = currentLeagueSlug() ?? DEFAULT_LEAGUE;
+  const [address, setAddress] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      void fetchLeaguePublic(slug).then((league) => {
+        if (cancelled) return;
+        setAddress(league?.fieldAddress ?? null);
+        setLoaded(true);
+      });
+    };
+    load();
+    window.addEventListener(FIELD_ADDRESS_CHANGED_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(FIELD_ADDRESS_CHANGED_EVENT, load);
+    };
+  }, [slug]);
+
+  if (!loaded) return null;
+  if (!address) {
+    if (user?.role !== 'admin') return null;
+    return (
+      <section className="card where-we-play" aria-label="Where we play">
+        <h2>Where we play</h2>
+        <p className="error">Add your league's field address in Admin. Every league needs one.</p>
+      </section>
+    );
+  }
+  return (
+    <section className="card where-we-play" aria-label="Where we play">
+      <h2>Where we play</h2>
+      <p className="where-we-play-address">{address}</p>
+      <a className="link-btn" href={directionsUrl(address)} target="_blank" rel="noopener noreferrer">
+        Directions
+      </a>
+    </section>
   );
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { createPortal } from 'react-dom';
 import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
-import { LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
+import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools, WhereWePlayCard } from './CommissionerTools';
 import LeagueAvatar from './LeagueAvatar';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
@@ -973,6 +973,8 @@ function PlayerHome({
 
       <NoticeFeed />
 
+      <WhereWePlayCard />
+
       <HomeWeekGames onOpenGame={onOpenGame} />
 
       {teamId && checkWeek != null && checkDate && (
@@ -1136,6 +1138,8 @@ function LeagueLanding({
           </button>
         )}
       </section>
+
+      <WhereWePlayCard />
 
       {landing.imageUrl && (
         <img className="landing-banner" src={landing.imageUrl} alt="" />
@@ -4558,6 +4562,8 @@ function Admin() {
           </ul>
         )}
       </div>
+
+      <FieldAddressPanel />
 
       <LeagueLogoPanel />
 

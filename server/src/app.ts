@@ -55,6 +55,8 @@ export interface AppOptions {
   loginLimiter?: FailureLimiter;
   /** Where this league's logo is kept (the platform provides it). Without it the logo route is off. */
   setLogo?: (value: unknown) => void;
+  /** Where this league's field address is kept (the platform provides it). */
+  setFieldAddress?: (value: unknown) => void;
 }
 
 // Augment Express Request with the authenticated user.
@@ -586,6 +588,21 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
     }
     try {
       options.setLogo((req.body as { logo?: unknown } | undefined)?.logo);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  // ---- Field address (required for every league; only that league's commissioner changes it) ----
+
+  api.put('/field-address', requireAdmin, (req: Request, res: Response) => {
+    if (!options.setFieldAddress) {
+      res.status(404).json({ error: 'Field address is not available here' });
+      return;
+    }
+    try {
+      options.setFieldAddress((req.body as { fieldAddress?: unknown } | undefined)?.fieldAddress);
       res.json({ ok: true });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });

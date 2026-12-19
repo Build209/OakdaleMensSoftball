@@ -123,6 +123,27 @@ describe('LeagueFinder logos', () => {
   });
 });
 
+describe('LeagueFinder field address', () => {
+  it('shows where each league plays, so a newcomer sees it before joining', async () => {
+    mockFetch((url) => {
+      if (url.includes('/api/platform')) return { body: { signupOpen: false, welcome: 'Hi', owner: false } };
+      return {
+        body: [
+          { slug: 'oakdale', name: "Oakdale Men's Softball", city: 'Oakdale', state: 'CA', fieldAddress: 'Beard Brook Park, Oakdale, CA' },
+          { slug: 'old', name: 'Older League', city: 'Modesto', state: 'CA', fieldAddress: null },
+        ],
+      };
+    });
+    render(
+      <AuthProvider>
+        <LeagueFinder />
+      </AuthProvider>,
+    );
+    expect(await screen.findByText('Plays at Beard Brook Park, Oakdale, CA')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Plays at /)).toHaveLength(1);
+  });
+});
+
 describe('LeagueFinder near me', () => {
   const leagues = [
     { slug: 'la', name: 'A Far League', city: 'Los Angeles', state: 'CA', lat: 34.05, lng: -118.24 },

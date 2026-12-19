@@ -86,6 +86,12 @@ export default function LeagueMap({
       button.addEventListener('click', () => open.current(pin.league));
       const text = document.createElement('div');
       text.append(title, place);
+      if (pin.league.fieldAddress) {
+        const field = document.createElement('div');
+        field.className = 'league-pin-popup-field';
+        field.textContent = `Plays at ${pin.league.fieldAddress}`;
+        text.append(field);
+      }
       head.append(popupAvatar(pin.league), text);
       popup.append(head, button);
       L.marker([pin.lat, pin.lng], { icon, title: pin.league.name, alt: pin.league.name }).bindPopup(popup).addTo(group);

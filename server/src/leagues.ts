@@ -30,13 +30,15 @@ export interface LeagueInfo {
   lng: number | null;
   /** True when the league uploaded a logo. Without one the app shows the first letter of the name. */
   hasLogo: boolean;
+  /** Street address of the league's field or park. Required for every new league; the commissioner keeps it up to date. */
+  fieldAddress: string | null;
   /** Changes whenever the logo does, so browsers fetch the new picture. */
   logoVersion: string | null;
 }
 
 /** Every column except the logo picture itself, which is large and read on its own. */
 const LEAGUE_COLUMNS =
-  'slug, name, ownerEmail, createdAt, city, state, description, lat, lng, (logo IS NOT NULL) AS hasLogo, logoUpdatedAt AS logoVersion';
+  'slug, name, ownerEmail, createdAt, city, state, description, lat, lng, (logo IS NOT NULL) AS hasLogo, fieldAddress, logoUpdatedAt AS logoVersion';
 
 type LeagueRow = Omit<LeagueInfo, 'hasLogo'> & { hasLogo: number };
 const toInfo = (row: LeagueRow): LeagueInfo => ({ ...row, hasLogo: Boolean(row.hasLogo) });
@@ -54,6 +56,15 @@ export function normalizeLogo(value: unknown): string | null {
   return value;
 }
 
+/** A field address the commissioner typed: required, plain text, 5 to 160 characters. */
+export function normalizeFieldAddress(value: unknown): string {
+  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (text.length < 5 || text.length > 160) {
+    throw new LeagueError('Enter the address of the field or park where the league plays (5 to 160 characters)');
+  }
+  return text;
+}
+
 export interface CreateLeagueInput {
   name: string;
   slug?: string;
@@ -62,6 +73,7 @@ export interface CreateLeagueInput {
   adminPassword: string;
   city: string;
   state: string;
+  fieldAddress: string;
   description?: string;
 }
 
@@ -133,7 +145,7 @@ export class LeagueRegistry {
     for (const col of ['lat', 'lng']) {
       if (!columns.includes(col)) this.dir.exec(`ALTER TABLE leagues ADD COLUMN ${col} REAL`);
     }
-    for (const col of ['logo', 'logoUpdatedAt']) {
+    for (const col of ['logo', 'logoUpdatedAt', 'fieldAddress']) {
       if (!columns.includes(col)) this.dir.exec(`ALTER TABLE leagues ADD COLUMN ${col} TEXT`);
     }
     this.dir
@@ -209,6 +221,11 @@ export class LeagueRegistry {
     return row?.logo ?? null;
   }
 
+  /** The commissioner changes the field address. It can be changed but never emptied. */
+  setFieldAddress(slug: string, value: unknown): void {
+    this.dir.prepare('UPDATE leagues SET fieldAddress = ? WHERE slug = ?').run(normalizeFieldAddress(value), slug);
+  }
+
   /** Save a new logo, or pass null to go back to the letter. */
   setLogo(slug: string, value: unknown): void {
     const logo = normalizeLogo(value);
@@ -271,6 +288,7 @@ export class LeagueRegistry {
     if (city.length < 2 || city.length > 60) throw new LeagueError('Enter the city the league plays in');
     const state = normalizeState(input.state ?? '');
     if (!state) throw new LeagueError('Choose the state the league plays in');
+    const fieldAddress = normalizeFieldAddress(input.fieldAddress);
     const place = cityCoordinates(city, state);
     const description = (input.description ?? '').trim();
     if (description.length > 120) throw new LeagueError('Description must be 120 characters or fewer');
@@ -285,9 +303,9 @@ export class LeagueRegistry {
     try {
       this.dir
         .prepare(
-          'INSERT INTO leagues (slug, name, ownerEmail, createdAt, city, state, description, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO leagues (slug, name, ownerEmail, createdAt, city, state, description, lat, lng, fieldAddress) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(slug, name, email, createdAt, city, state, description || null, place?.lat ?? null, place?.lng ?? null);
+        .run(slug, name, email, createdAt, city, state, description || null, place?.lat ?? null, place?.lng ?? null, fieldAddress);
     } catch {
       throw new LeagueError('That web address is already taken', 409);
     }

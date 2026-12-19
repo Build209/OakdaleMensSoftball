@@ -43,6 +43,7 @@ describe('LeaguesPage', () => {
     fireEvent.change(await screen.findByLabelText(/League name/i), { target: { value: 'Friday Night' } });
     expect(screen.getByLabelText(/Choose a web address/i)).toHaveValue('friday-night');
     fireEvent.change(screen.getByLabelText(/^City/i), { target: { value: 'Modesto' } });
+    fireEvent.change(screen.getByLabelText(/^Field address/i), { target: { value: '100 Park Rd, Modesto' } });
     fireEvent.change(screen.getByLabelText(/^State/i), { target: { value: 'CA' } });
     fireEvent.change(screen.getByLabelText(/Your name/i), { target: { value: 'Sam Boss' } });
     fireEvent.change(screen.getByLabelText(/Your email/i), { target: { value: 'sam@example.com' } });
@@ -59,6 +60,7 @@ describe('LeaguesPage', () => {
         adminPassword: 'a-long-password',
         city: 'Modesto',
         state: 'CA',
+        fieldAddress: '100 Park Rd, Modesto',
       },
     ]);
   });
@@ -72,6 +74,7 @@ describe('LeaguesPage', () => {
     render(<LeaguesPage />);
     fireEvent.change(await screen.findByLabelText(/League name/i), { target: { value: 'Taken League' } });
     fireEvent.change(screen.getByLabelText(/^City/i), { target: { value: 'Modesto' } });
+    fireEvent.change(screen.getByLabelText(/^Field address/i), { target: { value: '100 Park Rd, Modesto' } });
     fireEvent.change(screen.getByLabelText(/^State/i), { target: { value: 'CA' } });
     fireEvent.change(screen.getByLabelText(/Your name/i), { target: { value: 'Sam' } });
     fireEvent.change(screen.getByLabelText(/Your email/i), { target: { value: 'sam@example.com' } });

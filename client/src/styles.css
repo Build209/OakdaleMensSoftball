@@ -3862,3 +3862,27 @@ body {
   outline: 2px solid var(--navy);
   outline-offset: 2px;
 }
+
+.where-we-play h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+}
+
+.where-we-play-address {
+  margin: 0 0 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.field-address-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.league-pin-popup-field,
+.league-finder-field {
+  font-size: 0.8rem;
+  color: #46525c;
+  overflow-wrap: anywhere;
+}

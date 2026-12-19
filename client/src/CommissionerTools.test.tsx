@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from './auth';
-import { LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
+import { FieldAddressPanel, LeagueLogoPanel, WhereWePlayCard, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
 
 vi.mock('./image', async (orig) => ({
   ...(await orig<typeof import('./image')>()),
@@ -311,5 +311,55 @@ describe('LeagueLogoPanel', () => {
     fireEvent.change(screen.getByLabelText('Choose league logo'), { target: { files: [file] } });
     expect(await screen.findByText(/Pick a picture file/)).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+});
+
+describe('Field address', () => {
+  it('warns the commissioner while it is missing, then saves it', async () => {
+    let address: string | null = null;
+    const calls = mockApi(admin, (c) => {
+      if (c.url === '/api/leagues/oakdale') return { body: { slug: 'oakdale', name: 'Oakdale', fieldAddress: address } };
+      if (c.url.endsWith('/api/field-address') && c.method === 'PUT') {
+        address = (c.body as { fieldAddress: string }).fieldAddress;
+        return { body: { ok: true } };
+      }
+      return undefined;
+    });
+    wrap(<FieldAddressPanel />);
+    expect(await screen.findByText(/does not have a field address yet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Address of the field or park'), {
+      target: { value: 'Beard Brook Park, 1 Park Rd, Oakdale, CA' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save address' }));
+    expect(await screen.findByText('Field address saved.')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ fieldAddress: 'Beard Brook Park, 1 Park Rd, Oakdale, CA' });
+    expect(screen.queryByText(/does not have a field address yet/)).toBeNull();
+  });
+
+  it('shows the address and a safe directions link to everyone on the home screen', async () => {
+    mockApi(player, (c) =>
+      c.url === '/api/leagues/oakdale'
+        ? { body: { slug: 'oakdale', name: 'Oakdale', fieldAddress: 'Beard Brook Park, Oakdale, CA' } }
+        : undefined,
+    );
+    wrap(<WhereWePlayCard />);
+    expect(await screen.findByText('Beard Brook Park, Oakdale, CA')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Directions' });
+    expect(link.getAttribute('href')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Beard%20Brook%20Park%2C%20Oakdale%2C%20CA',
+    );
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('shows nothing to players when there is no address, but reminds the commissioner', async () => {
+    mockApi(player, (c) => (c.url === '/api/leagues/oakdale' ? { body: { slug: 'oakdale', name: 'Oakdale', fieldAddress: null } } : undefined));
+    const first = wrap(<WhereWePlayCard />);
+    await waitFor(() => expect(first.container.querySelector('.where-we-play')).toBeNull());
+    first.unmount();
+    vi.unstubAllGlobals();
+    mockApi(admin, (c) => (c.url === '/api/leagues/oakdale' ? { body: { slug: 'oakdale', name: 'Oakdale', fieldAddress: null } } : undefined));
+    wrap(<WhereWePlayCard />);
+    expect(await screen.findByText(/Add your league's field address in Admin/)).toBeInTheDocument();
   });
 });

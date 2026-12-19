@@ -43,6 +43,7 @@ const newLeague = {
   adminName: 'The Boss',
   adminPassword: 'boss-password-1',
   city: 'Modesto',
+  fieldAddress: '100 Park Rd',
   state: 'CA',
 };
 

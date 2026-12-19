@@ -107,14 +107,28 @@ export function rememberLeague(slug: string): void {
 /** Sent after the commissioner changes the league logo, so the page header shows the new one. */
 export const LOGO_CHANGED_EVENT = 'league-logo-changed';
 
+/** Sent after the commissioner changes the field address, so the home screen card updates. */
+export const FIELD_ADDRESS_CHANGED_EVENT = 'league-field-address-changed';
+
+/** A link that opens the address in the phone's map app or the browser map. */
+export function directionsUrl(address: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}
+
 /** The current league's public details, read straight from the league list (not through the league's own API). */
-export async function fetchLeaguePublic(slug: string): Promise<{ name: string; logoUrl: string | null } | null> {
+export async function fetchLeaguePublic(
+  slug: string,
+): Promise<{ name: string; logoUrl: string | null; fieldAddress: string | null } | null> {
   try {
     const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}`);
     if (!res.ok) return null;
-    const body = (await res.json()) as { name?: unknown; logoUrl?: unknown } | null;
+    const body = (await res.json()) as { name?: unknown; logoUrl?: unknown; fieldAddress?: unknown } | null;
     if (!body || typeof body.name !== 'string') return null;
-    return { name: body.name, logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null };
+    return {
+      name: body.name,
+      logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null,
+      fieldAddress: typeof body.fieldAddress === 'string' && body.fieldAddress ? body.fieldAddress : null,
+    };
   } catch {
     return null;
   }
