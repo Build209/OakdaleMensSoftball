@@ -77,44 +77,85 @@ describe('Field address (required, kept by the commissioner)', () => {
       .post('/api/leagues')
       .send({ ...league, name: 'Another League', adminEmail: 'other@example.com', fieldAddress: '  1200  Beard   Brook Park Rd, Modesto, CA ' })
       .expect(201);
-    expect(ok.body.fieldAddress).toBe('1200 Beard Brook Park Rd, Modesto, CA');
+    expect('fieldAddress' in ok.body).toBe(false);
+    const stored = await login(app, '/api/l/another-league', 'other@example.com', league.adminPassword);
+    expect((await stored.get('/api/l/another-league/field-address')).body.fieldAddress).toBe('1200 Beard Brook Park Rd, Modesto, CA');
   });
 
-  it('is public on the league, and an older league starts without one', async () => {
+  it('is never in the public league list or league page', async () => {
     const { app } = await setup();
-    const list = (await request(app).get('/api/leagues').expect(200)).body as Array<{ slug: string; fieldAddress: string | null }>;
-    expect(list.find((l) => l.slug === 'tuesday-night-slowpitch')!.fieldAddress).toBe('100 Park Rd');
-    expect(list.find((l) => l.slug === 'oakdale')!.fieldAddress).toBeNull();
+    const list = await request(app).get('/api/leagues').expect(200);
+    expect(JSON.stringify(list.body)).not.toContain('100 Park Rd');
+    for (const l of list.body as Array<Record<string, unknown>>) expect('fieldAddress' in l).toBe(false);
+    const one = await request(app).get('/api/leagues/tuesday-night-slowpitch').expect(200);
+    expect('fieldAddress' in one.body).toBe(false);
+  });
+
+  it('is shared only with the commissioner and people placed on a team in that league', async () => {
+    const { app } = await setup();
+    const commish = await boss(app);
+    const address = () => `${OTHER}/field-address`;
+
+    // Visitors and signed-in people who are not on a team cannot read it.
+    await request(app).get(address()).expect(401);
+    const pat = await signUp(app, OTHER, 'pat@example.com', 'Pat');
+    const patAgent = await login(app, OTHER, 'pat@example.com', 'password-123');
+    const freeAgent = await patAgent.get(address());
+    expect(freeAgent.status).toBe(403);
+    expect(JSON.stringify(freeAgent.body)).not.toContain('100 Park Rd');
+
+    // Once a team is set up and the player is placed on it, they can.
+    const team = await commish
+      .post(`${OTHER}/team-signups`)
+      .send({ teamName: 'Blue Jays', managerName: 'Mo Manager', managerEmail: 'mo@example.com' });
+    await commish.post(`${OTHER}/users/${pat.id}/team`).send({ teamId: team.body.team.id }).expect(200);
+    expect((await patAgent.get(address()).expect(200)).body).toEqual({ fieldAddress: '100 Park Rd' });
+
+    // A manager approved by the commissioner can read it; the commissioner always can.
+    await signUp(app, OTHER, 'mo@example.com', 'Mo Manager');
+    const mo = await login(app, OTHER, 'mo@example.com', 'password-123');
+    expect((await mo.get(address()).expect(200)).body.fieldAddress).toBe('100 Park Rd');
+    expect((await commish.get(address()).expect(200)).body.fieldAddress).toBe('100 Park Rd');
+  });
+
+  it('is not readable with another league\'s login', async () => {
+    const { app } = await setup();
+    const oakdaleAdmin = await login(app, OAKDALE, 'admin@oakdale.local', 'oakdale-admin-pass');
+    await oakdaleAdmin.get(`${OTHER}/field-address`).expect(401);
+    await request(app)
+      .get(`${OTHER}/field-address`)
+      .set('Cookie', 'oakdale_session_tuesday-night-slowpitch=forged')
+      .expect(401);
   });
 
   it('lets the commissioner change it but never empty it', async () => {
     const { app } = await setup();
     const commish = await boss(app);
     await commish.put(`${OTHER}/field-address`).send({ fieldAddress: '55 Diamond Way, Modesto, CA' }).expect(200);
-    const one = await request(app).get('/api/leagues/tuesday-night-slowpitch').expect(200);
-    expect(one.body.fieldAddress).toBe('55 Diamond Way, Modesto, CA');
+    expect((await commish.get(`${OTHER}/field-address`).expect(200)).body.fieldAddress).toBe('55 Diamond Way, Modesto, CA');
     for (const bad of ['', '  ', 'abc', null]) {
       await commish.put(`${OTHER}/field-address`).send({ fieldAddress: bad }).expect(400);
     }
-    expect((await request(app).get('/api/leagues/tuesday-night-slowpitch')).body.fieldAddress).toBe('55 Diamond Way, Modesto, CA');
+    expect((await commish.get(`${OTHER}/field-address`)).body.fieldAddress).toBe('55 Diamond Way, Modesto, CA');
   });
 
   it('refuses everyone except that league\'s commissioner', async () => {
     const { app } = await setup();
+    const commish = await boss(app);
     await request(app).put(`${OTHER}/field-address`).send({ fieldAddress: '1 Hacker St, Nowhere' }).expect(401);
     await signUp(app, OTHER, 'pat@example.com', 'Pat');
     const pat = await login(app, OTHER, 'pat@example.com', 'password-123');
     await pat.put(`${OTHER}/field-address`).send({ fieldAddress: '1 Hacker St, Nowhere' }).expect(403);
     const oakdaleAdmin = await login(app, OAKDALE, 'admin@oakdale.local', 'oakdale-admin-pass');
     await oakdaleAdmin.put(`${OTHER}/field-address`).send({ fieldAddress: '1 Hacker St, Nowhere' }).expect(401);
-    expect((await request(app).get('/api/leagues/tuesday-night-slowpitch')).body.fieldAddress).toBe('100 Park Rd');
+    expect((await commish.get(`${OTHER}/field-address`)).body.fieldAddress).toBe('100 Park Rd');
   });
 
   it('lets the Oakdale admin fill in Oakdale\'s address without touching other leagues', async () => {
     const { app } = await setup();
     const oakdaleAdmin = await login(app, OAKDALE, 'admin@oakdale.local', 'oakdale-admin-pass');
     await oakdaleAdmin.put(`${OAKDALE}/field-address`).send({ fieldAddress: 'Beard Brook Park, Oakdale, CA' }).expect(200);
-    expect((await request(app).get('/api/leagues/oakdale')).body.fieldAddress).toBe('Beard Brook Park, Oakdale, CA');
-    expect((await request(app).get('/api/leagues/tuesday-night-slowpitch')).body.fieldAddress).toBe('100 Park Rd');
+    expect((await oakdaleAdmin.get(`${OAKDALE}/field-address`)).body.fieldAddress).toBe('Beard Brook Park, Oakdale, CA');
+    expect((await (await boss(app)).get(`${OTHER}/field-address`)).body.fieldAddress).toBe('100 Park Rd');
   });
 });

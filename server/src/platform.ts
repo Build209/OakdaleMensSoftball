@@ -52,6 +52,7 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     ...shared,
     setLogo: (value) => registry.setLogo(DEFAULT_LEAGUE_SLUG, value),
     setFieldAddress: (value) => registry.setFieldAddress(DEFAULT_LEAGUE_SLUG, value),
+    getFieldAddress: () => registry.get(DEFAULT_LEAGUE_SLUG)?.fieldAddress ?? null,
   });
 
   const appFor = (slug: string): Express | undefined => {
@@ -72,6 +73,7 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
         publicAppUrl: `${(options.publicAppUrl ?? publicAppUrlFrom()).replace(/\/+$/, '')}/l/${slug}`,
         setLogo: (value) => registry.setLogo(slug, value),
         setFieldAddress: (value) => registry.setFieldAddress(slug, value),
+        getFieldAddress: () => registry.get(slug)?.fieldAddress ?? null,
       });
       entry.app = app;
     }
@@ -135,7 +137,6 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     lng?: number | null;
     hasLogo?: boolean;
     logoVersion?: string | null;
-    fieldAddress?: string | null;
   }) => ({
     slug: l.slug,
     name: l.name,
@@ -144,8 +145,6 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     description: l.description,
     lat: l.lat ?? null,
     lng: l.lng ?? null,
-    // Where the league plays. Null until the commissioner of an older league adds it.
-    fieldAddress: l.fieldAddress ?? null,
     // The picture is served separately so the league list stays small. Null means "show the letter".
     logoUrl: l.hasLogo ? `/api/leagues/${l.slug}/logo?v=${encodeURIComponent(l.logoVersion ?? '')}` : null,
   });

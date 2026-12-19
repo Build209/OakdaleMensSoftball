@@ -316,7 +316,6 @@ describe('League list and search', () => {
       slug: 'alpha-co-ed-league',
       name: 'Alpha Co-ed League',
       city: 'Reno',
-      fieldAddress: '100 Park Rd',
       state: 'NV',
       description: 'Sunday co-ed slowpitch',
       lat: expect.any(Number), // Reno, NV is on the map

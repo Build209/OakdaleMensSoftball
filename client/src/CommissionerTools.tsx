@@ -973,7 +973,6 @@ export function LeagueLogoPanel() {
 
 /** Where the league plays. Required: the commissioner keeps it up to date. */
 export function FieldAddressPanel() {
-  const slug = currentLeagueSlug() ?? DEFAULT_LEAGUE;
   const [saved, setSaved] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState('');
@@ -982,12 +981,15 @@ export function FieldAddressPanel() {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    void fetchLeaguePublic(slug).then((league) => {
-      setSaved(league?.fieldAddress ?? null);
-      setDraft(league?.fieldAddress ?? '');
-      setLoaded(true);
-    });
-  }, [slug]);
+    api
+      .getFieldAddress()
+      .then((r) => {
+        setSaved(r.fieldAddress);
+        setDraft(r.fieldAddress ?? '');
+      })
+      .catch(() => undefined)
+      .finally(() => setLoaded(true));
+  }, []);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -1012,7 +1014,8 @@ export function FieldAddressPanel() {
     <form className="field-address-panel" onSubmit={save}>
       <h3>Field address</h3>
       <p className="theme-help">
-        Required. Players see this on their home screen with a Directions link. Please keep it current.
+        Required. Only people on a team in your league see it: players once a manager approves them, and managers once
+        you approve them. Please keep it current.
       </p>
       {loaded && !saved && (
         <p className="error" role="alert">
@@ -1039,21 +1042,36 @@ export function FieldAddressPanel() {
   );
 }
 
-/** Home screen card: where the league plays, with a Directions link. Admins are reminded when it is missing. */
+/**
+ * Home screen card: where the league plays, with a Directions link. The address is private to the league: only the
+ * commissioner and people placed on a team (a player a manager approved, a manager the commissioner approved) see it.
+ * Everyone else gets a short note explaining when they will.
+ */
 export function WhereWePlayCard() {
   const { user } = useAuth();
-  const slug = currentLeagueSlug() ?? DEFAULT_LEAGUE;
+  const isAdmin = user?.role === 'admin';
+  const onTeam = Boolean(user && (user.role === 'player' || user.role === 'manager') && user.teamId);
+  const mayRead = isAdmin || onTeam;
   const [address, setAddress] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    if (!mayRead) {
+      setAddress(null);
+      setLoaded(false);
+      return;
+    }
     let cancelled = false;
     const load = () => {
-      void fetchLeaguePublic(slug).then((league) => {
-        if (cancelled) return;
-        setAddress(league?.fieldAddress ?? null);
-        setLoaded(true);
-      });
+      api
+        .getFieldAddress()
+        .then((r) => {
+          if (!cancelled) setAddress(r.fieldAddress);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) setLoaded(true);
+        });
     };
     load();
     window.addEventListener(FIELD_ADDRESS_CHANGED_EVENT, load);
@@ -1061,11 +1079,19 @@ export function WhereWePlayCard() {
       cancelled = true;
       window.removeEventListener(FIELD_ADDRESS_CHANGED_EVENT, load);
     };
-  }, [slug]);
+  }, [mayRead]);
 
+  if (!mayRead) {
+    return (
+      <section className="card where-we-play" aria-label="Where we play">
+        <h2>Where we play</h2>
+        <p className="muted-copy">The field address is shared with team members once a manager approves you on a team.</p>
+      </section>
+    );
+  }
   if (!loaded) return null;
   if (!address) {
-    if (user?.role !== 'admin') return null;
+    if (!isAdmin) return null;
     return (
       <section className="card where-we-play" aria-label="Where we play">
         <h2>Where we play</h2>

@@ -124,14 +124,11 @@ describe('LeagueFinder logos', () => {
 });
 
 describe('LeagueFinder field address', () => {
-  it('shows where each league plays, so a newcomer sees it before joining', async () => {
+  it('never shows where a league plays, even if the server were to send it', async () => {
     mockFetch((url) => {
       if (url.includes('/api/platform')) return { body: { signupOpen: false, welcome: 'Hi', owner: false } };
       return {
-        body: [
-          { slug: 'oakdale', name: "Oakdale Men's Softball", city: 'Oakdale', state: 'CA', fieldAddress: 'Beard Brook Park, Oakdale, CA' },
-          { slug: 'old', name: 'Older League', city: 'Modesto', state: 'CA', fieldAddress: null },
-        ],
+        body: [{ slug: 'oakdale', name: "Oakdale Men's Softball", city: 'Oakdale', state: 'CA', fieldAddress: 'Secret Park, 1 Main St' }],
       };
     });
     render(
@@ -139,8 +136,10 @@ describe('LeagueFinder field address', () => {
         <LeagueFinder />
       </AuthProvider>,
     );
-    expect(await screen.findByText('Plays at Beard Brook Park, Oakdale, CA')).toBeInTheDocument();
-    expect(screen.getAllByText(/^Plays at /)).toHaveLength(1);
+    await screen.findByRole('button', { name: /Oakdale Men's Softball/ });
+    expect(document.body.textContent).not.toContain('Secret Park');
+    fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+    expect(document.body.textContent).not.toContain('Secret Park');
   });
 });
 

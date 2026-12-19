@@ -230,7 +230,6 @@ export default function LeagueFinder() {
                       {(league.city || league.state) && (
                         <small>{[league.city, league.state].filter(Boolean).join(', ')}</small>
                       )}
-                      {league.fieldAddress && <small className="league-finder-field">Plays at {league.fieldAddress}</small>}
                     </span>
                     {miles !== null && <span className="league-finder-miles">{formatMiles(miles)}</span>}
                   </button>

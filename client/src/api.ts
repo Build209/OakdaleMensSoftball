@@ -485,8 +485,6 @@ export interface LeagueSummary {
   lng?: number | null;
   /** The league's logo picture, or null/missing when it has none (the app then shows the first letter). */
   logoUrl?: string | null;
-  /** Address of the field or park where the league plays; null for an older league whose commissioner has not added it yet. */
-  fieldAddress?: string | null;
 }
 
 export interface CreateLeagueInput {
@@ -514,6 +512,8 @@ export const api = {
   /** Commissioner: set the league's field address (required; it can be changed but not emptied). */
   setFieldAddress: (fieldAddress: string) =>
     request<{ ok: boolean }>('/api/field-address', { method: 'PUT', body: JSON.stringify({ fieldAddress }) }),
+  /** The field address. Only the commissioner and people placed on a team in this league may read it. */
+  getFieldAddress: () => request<{ fieldAddress: string | null }>('/api/field-address', { cache: 'no-store' }),
   getLeague: (slug: string) => request<LeagueSummary>(`/api/leagues/${encodeURIComponent(slug)}`),
   createLeague: (input: CreateLeagueInput) =>
     request<LeagueSummary>('/api/leagues', { method: 'POST', body: JSON.stringify(input) }),

@@ -118,17 +118,13 @@ export function directionsUrl(address: string): string {
 /** The current league's public details, read straight from the league list (not through the league's own API). */
 export async function fetchLeaguePublic(
   slug: string,
-): Promise<{ name: string; logoUrl: string | null; fieldAddress: string | null } | null> {
+): Promise<{ name: string; logoUrl: string | null } | null> {
   try {
     const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}`);
     if (!res.ok) return null;
-    const body = (await res.json()) as { name?: unknown; logoUrl?: unknown; fieldAddress?: unknown } | null;
+    const body = (await res.json()) as { name?: unknown; logoUrl?: unknown } | null;
     if (!body || typeof body.name !== 'string') return null;
-    return {
-      name: body.name,
-      logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null,
-      fieldAddress: typeof body.fieldAddress === 'string' && body.fieldAddress ? body.fieldAddress : null,
-    };
+    return { name: body.name, logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null };
   } catch {
     return null;
   }

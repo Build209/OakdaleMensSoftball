@@ -3880,9 +3880,3 @@ body {
   margin: 1rem 0;
 }
 
-.league-pin-popup-field,
-.league-finder-field {
-  font-size: 0.8rem;
-  color: #46525c;
-  overflow-wrap: anywhere;
-}

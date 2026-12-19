@@ -315,10 +315,13 @@ describe('LeagueLogoPanel', () => {
 });
 
 describe('Field address', () => {
+  const onTeamPlayer = { ...player, teamId: 't1' };
+  const freeAgent = { ...player, teamId: null };
+
   it('warns the commissioner while it is missing, then saves it', async () => {
     let address: string | null = null;
     const calls = mockApi(admin, (c) => {
-      if (c.url === '/api/leagues/oakdale') return { body: { slug: 'oakdale', name: 'Oakdale', fieldAddress: address } };
+      if (c.url.endsWith('/api/field-address') && c.method === 'GET') return { body: { fieldAddress: address } };
       if (c.url.endsWith('/api/field-address') && c.method === 'PUT') {
         address = (c.body as { fieldAddress: string }).fieldAddress;
         return { body: { ok: true } };
@@ -327,6 +330,7 @@ describe('Field address', () => {
     });
     wrap(<FieldAddressPanel />);
     expect(await screen.findByText(/does not have a field address yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Only people on a team/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Address of the field or park'), {
       target: { value: 'Beard Brook Park, 1 Park Rd, Oakdale, CA' },
     });
@@ -336,11 +340,9 @@ describe('Field address', () => {
     expect(screen.queryByText(/does not have a field address yet/)).toBeNull();
   });
 
-  it('shows the address and a safe directions link to everyone on the home screen', async () => {
-    mockApi(player, (c) =>
-      c.url === '/api/leagues/oakdale'
-        ? { body: { slug: 'oakdale', name: 'Oakdale', fieldAddress: 'Beard Brook Park, Oakdale, CA' } }
-        : undefined,
+  it('shows the address and a safe directions link to a player placed on a team', async () => {
+    mockApi(onTeamPlayer, (c) =>
+      c.url.endsWith('/api/field-address') ? { body: { fieldAddress: 'Beard Brook Park, Oakdale, CA' } } : undefined,
     );
     wrap(<WhereWePlayCard />);
     expect(await screen.findByText('Beard Brook Park, Oakdale, CA')).toBeInTheDocument();
@@ -352,13 +354,22 @@ describe('Field address', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
-  it('shows nothing to players when there is no address, but reminds the commissioner', async () => {
-    mockApi(player, (c) => (c.url === '/api/leagues/oakdale' ? { body: { slug: 'oakdale', name: 'Oakdale', fieldAddress: null } } : undefined));
-    const first = wrap(<WhereWePlayCard />);
-    await waitFor(() => expect(first.container.querySelector('.where-we-play')).toBeNull());
-    first.unmount();
-    vi.unstubAllGlobals();
-    mockApi(admin, (c) => (c.url === '/api/leagues/oakdale' ? { body: { slug: 'oakdale', name: 'Oakdale', fieldAddress: null } } : undefined));
+  it('never asks for the address, or shows it, for a visitor or a player with no team', async () => {
+    for (const who of [null, freeAgent]) {
+      const calls = mockApi(who, () => undefined);
+      const { container, unmount } = wrap(<WhereWePlayCard />);
+      expect(await screen.findByText(/shared with team members once a manager approves you/)).toBeInTheDocument();
+      expect(container.querySelector('.where-we-play-address')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Directions' })).toBeNull();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(calls.some((c) => c.url.endsWith('/api/field-address'))).toBe(false);
+      unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reminds the commissioner when it is missing', async () => {
+    mockApi(admin, (c) => (c.url.endsWith('/api/field-address') ? { body: { fieldAddress: null } } : undefined));
     wrap(<WhereWePlayCard />);
     expect(await screen.findByText(/Add your league's field address in Admin/)).toBeInTheDocument();
   });

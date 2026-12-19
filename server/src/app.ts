@@ -57,6 +57,7 @@ export interface AppOptions {
   setLogo?: (value: unknown) => void;
   /** Where this league's field address is kept (the platform provides it). */
   setFieldAddress?: (value: unknown) => void;
+  getFieldAddress?: () => string | null;
 }
 
 // Augment Express Request with the authenticated user.
@@ -595,6 +596,19 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
   });
 
   // ---- Field address (required for every league; only that league's commissioner changes it) ----
+
+  // The address is private to the league: only the commissioner and people placed on a team (a player a
+  // manager approved, or a manager the commissioner approved) can read it. Visitors and free agents cannot.
+  api.get('/field-address', requireAuth, (req: Request, res: Response) => {
+    const user = req.user!;
+    const allowed = user.role === 'admin' || ((user.role === 'manager' || user.role === 'player') && Boolean(user.teamId));
+    if (!allowed) {
+      res.status(403).json({ error: 'The field address is shared once you are on a team in this league' });
+      return;
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ fieldAddress: options.getFieldAddress?.() ?? null });
+  });
 
   api.put('/field-address', requireAdmin, (req: Request, res: Response) => {
     if (!options.setFieldAddress) {
