@@ -446,6 +446,9 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 export interface LeagueSummary {
   slug: string;
   name: string;
+  city?: string | null;
+  state?: string | null;
+  description?: string | null;
 }
 
 export interface CreateLeagueInput {
@@ -454,6 +457,9 @@ export interface CreateLeagueInput {
   adminName: string;
   adminEmail: string;
   adminPassword: string;
+  city: string;
+  state: string;
+  description?: string;
 }
 
 export const api = {

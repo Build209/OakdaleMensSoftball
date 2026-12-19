@@ -41,58 +41,93 @@ const league = {
   adminEmail: 'boss@example.com',
   adminName: 'The Boss',
   adminPassword: 'boss-password-1',
+  city: 'Modesto',
+  state: 'CA',
 };
 const SLUG = 'tuesday-night-slowpitch';
 const OAKDALE = '/api';
 const OTHER = `/api/l/${SLUG}`;
 
-const post = (app: ReturnType<typeof setup>['app'], path: string, body: object) =>
-  request(app).post(path).send(body);
+const post = (app: ReturnType<typeof setup>['app'], path: string, body: object) => request(app).post(path).send(body);
 
 describe('One login across leagues', () => {
   it('lets a player use the same email and password in a second league', async () => {
     const { app } = setup();
     await post(app, '/api/leagues', league).expect(201);
 
-    await post(app, `${OAKDALE}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: 'pat-password-1' }).expect(201);
+    await post(app, `${OAKDALE}/auth/register`, {
+      email: 'pat@example.com',
+      name: 'Pat',
+      password: 'pat-password-1',
+    }).expect(201);
 
     // Right password, but no account in the other league yet: told how to join, not "invalid".
-    const notYet = await post(app, `${OTHER}/auth/login`, { email: 'pat@example.com', password: 'pat-password-1' });
+    const notYet = await post(app, `${OTHER}/auth/login`, {
+      email: 'pat@example.com',
+      password: 'pat-password-1',
+    });
     expect(notYet.status).toBe(403);
     expect(notYet.body.needsJoin).toBe(true);
 
-    const joined = await post(app, `${OTHER}/auth/register`, { email: 'pat@example.com', name: 'Pat J', password: 'pat-password-1' });
+    const joined = await post(app, `${OTHER}/auth/register`, {
+      email: 'pat@example.com',
+      name: 'Pat J',
+      password: 'pat-password-1',
+    });
     expect(joined.status).toBe(201);
     expect(joined.body.role).toBe('player');
     expect(joined.body.name).toBe('Pat J');
 
     for (const base of [OAKDALE, OTHER]) {
-      const login = await post(app, `${base}/auth/login`, { email: 'pat@example.com', password: 'pat-password-1' });
+      const login = await post(app, `${base}/auth/login`, {
+        email: 'pat@example.com',
+        password: 'pat-password-1',
+      });
       expect(login.status).toBe(200);
       expect(login.body.role).toBe('player');
     }
   });
 
-  it('keeps each league\'s roles separate', async () => {
+  it("keeps each league's roles separate", async () => {
     const { app } = setup();
     await post(app, '/api/leagues', league).expect(201);
-    await post(app, `${OAKDALE}/auth/register`, { email: 'boss@example.com', name: 'The Boss', password: league.adminPassword }).expect(201);
-    const oakdale = await post(app, `${OAKDALE}/auth/login`, { email: 'boss@example.com', password: league.adminPassword });
-    const other = await post(app, `${OTHER}/auth/login`, { email: 'boss@example.com', password: league.adminPassword });
+    await post(app, `${OAKDALE}/auth/register`, {
+      email: 'boss@example.com',
+      name: 'The Boss',
+      password: league.adminPassword,
+    }).expect(201);
+    const oakdale = await post(app, `${OAKDALE}/auth/login`, {
+      email: 'boss@example.com',
+      password: league.adminPassword,
+    });
+    const other = await post(app, `${OTHER}/auth/login`, {
+      email: 'boss@example.com',
+      password: league.adminPassword,
+    });
     expect(oakdale.body.role).toBe('player');
     expect(other.body.role).toBe('admin');
   });
 
-  it('does not let a stranger join with someone else\'s email, or sign in as them', async () => {
+  it("does not let a stranger join with someone else's email, or sign in as them", async () => {
     const { app } = setup();
     await post(app, '/api/leagues', league).expect(201);
 
     // The Oakdale admin email already has a login, so registering it elsewhere needs its password.
-    const grab = await post(app, `${OTHER}/auth/register`, { email: 'admin@oakdale.local', name: 'Mallory', password: 'mallory-password' });
+    const grab = await post(app, `${OTHER}/auth/register`, {
+      email: 'admin@oakdale.local',
+      name: 'Mallory',
+      password: 'mallory-password',
+    });
     expect(grab.status).toBe(400);
-    const intoOakdale = await post(app, `${OAKDALE}/auth/login`, { email: 'admin@oakdale.local', password: 'mallory-password' });
+    const intoOakdale = await post(app, `${OAKDALE}/auth/login`, {
+      email: 'admin@oakdale.local',
+      password: 'mallory-password',
+    });
     expect(intoOakdale.status).toBe(401);
-    const intoOther = await post(app, `${OTHER}/auth/login`, { email: 'admin@oakdale.local', password: 'mallory-password' });
+    const intoOther = await post(app, `${OTHER}/auth/login`, {
+      email: 'admin@oakdale.local',
+      password: 'mallory-password',
+    });
     expect(intoOther.status).toBe(401);
     // And nothing was added to the other league.
     const members = await request(app).get(`${OTHER}/auth/me`);
@@ -101,73 +136,154 @@ describe('One login across leagues', () => {
 
   it('closes the same hole for a player made through any route before the shared login', async () => {
     const { app } = setup((store) => {
-      store.registerUser({ email: 'old@example.com', name: 'Old Timer', password: 'old-password-1' });
+      store.registerUser({
+        email: 'old@example.com',
+        name: 'Old Timer',
+        password: 'old-password-1',
+      });
     });
     await post(app, '/api/leagues', league).expect(201);
-    const grab = await post(app, `${OTHER}/auth/register`, { email: 'old@example.com', name: 'Mallory', password: 'mallory-password' });
+    const grab = await post(app, `${OTHER}/auth/register`, {
+      email: 'old@example.com',
+      name: 'Mallory',
+      password: 'mallory-password',
+    });
     expect(grab.status).toBe(400);
-    await post(app, `${OAKDALE}/auth/login`, { email: 'old@example.com', password: 'old-password-1' }).expect(200);
-    const join = await post(app, `${OTHER}/auth/register`, { email: 'old@example.com', name: 'Old Timer', password: 'old-password-1' });
+    await post(app, `${OAKDALE}/auth/login`, {
+      email: 'old@example.com',
+      password: 'old-password-1',
+    }).expect(200);
+    const join = await post(app, `${OTHER}/auth/register`, {
+      email: 'old@example.com',
+      name: 'Old Timer',
+      password: 'old-password-1',
+    });
     expect(join.status).toBe(201);
   });
 
   it('links an account created without the shared login the first time it signs in', async () => {
     const { app, store, registry } = setup();
-    store.registerUser({ email: 'late@example.com', name: 'Late', password: 'late-password-1' });
+    store.registerUser({
+      email: 'late@example.com',
+      name: 'Late',
+      password: 'late-password-1',
+    });
     expect(registry.identities.find('late@example.com')).toBeUndefined();
-    await post(app, `${OAKDALE}/auth/login`, { email: 'late@example.com', password: 'late-password-1' }).expect(200);
+    await post(app, `${OAKDALE}/auth/login`, {
+      email: 'late@example.com',
+      password: 'late-password-1',
+    }).expect(200);
     expect(registry.identities.find('late@example.com')).toBeDefined();
   });
 
   it('makes the shared password the one that counts', async () => {
     const { app, store, registry } = setup();
-    await post(app, `${OAKDALE}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: 'pat-password-1' }).expect(201);
+    await post(app, `${OAKDALE}/auth/register`, {
+      email: 'pat@example.com',
+      name: 'Pat',
+      password: 'pat-password-1',
+    }).expect(201);
     const hash = store.getPasswordHash('admin@oakdale.local')!;
     registry.identities.setHash('pat@example.com', 'Pat', hash);
     // Pat's login is now the admin's password; the old one no longer works in this league.
-    await post(app, `${OAKDALE}/auth/login`, { email: 'pat@example.com', password: 'pat-password-1' }).expect(401);
-    await post(app, `${OAKDALE}/auth/login`, { email: 'pat@example.com', password: 'oakdale-admin-pass' }).expect(200);
+    await post(app, `${OAKDALE}/auth/login`, {
+      email: 'pat@example.com',
+      password: 'pat-password-1',
+    }).expect(401);
+    await post(app, `${OAKDALE}/auth/login`, {
+      email: 'pat@example.com',
+      password: 'oakdale-admin-pass',
+    }).expect(200);
   });
 
   it('shares one sign-in lockout across leagues', async () => {
     const { app } = setup();
     await post(app, '/api/leagues', league).expect(201);
-    await post(app, `${OAKDALE}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: 'pat-password-1' }).expect(201);
-    await post(app, `${OTHER}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: 'pat-password-1' }).expect(201);
+    await post(app, `${OAKDALE}/auth/register`, {
+      email: 'pat@example.com',
+      name: 'Pat',
+      password: 'pat-password-1',
+    }).expect(201);
+    await post(app, `${OTHER}/auth/register`, {
+      email: 'pat@example.com',
+      name: 'Pat',
+      password: 'pat-password-1',
+    }).expect(201);
     for (let i = 0; i < 4; i++) {
-      await post(app, `${OAKDALE}/auth/login`, { email: 'pat@example.com', password: 'wrong-guess-1' }).expect(401);
-      await post(app, `${OTHER}/auth/login`, { email: 'pat@example.com', password: 'wrong-guess-2' }).expect(401);
+      await post(app, `${OAKDALE}/auth/login`, {
+        email: 'pat@example.com',
+        password: 'wrong-guess-1',
+      }).expect(401);
+      await post(app, `${OTHER}/auth/login`, {
+        email: 'pat@example.com',
+        password: 'wrong-guess-2',
+      }).expect(401);
     }
     // Eight misses in total, spread over two leagues: the right password is now refused too.
-    await post(app, `${OAKDALE}/auth/login`, { email: 'pat@example.com', password: 'pat-password-1' }).expect(429);
-    await post(app, `${OTHER}/auth/login`, { email: 'pat@example.com', password: 'pat-password-1' }).expect(429);
+    await post(app, `${OAKDALE}/auth/login`, {
+      email: 'pat@example.com',
+      password: 'pat-password-1',
+    }).expect(429);
+    await post(app, `${OTHER}/auth/login`, {
+      email: 'pat@example.com',
+      password: 'pat-password-1',
+    }).expect(429);
   });
 
   it('limits password guessing through the join form too', async () => {
     const { app } = setup();
     await post(app, '/api/leagues', league).expect(201);
-    await post(app, `${OAKDALE}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: 'pat-password-1' }).expect(201);
+    await post(app, `${OAKDALE}/auth/register`, {
+      email: 'pat@example.com',
+      name: 'Pat',
+      password: 'pat-password-1',
+    }).expect(201);
     for (let i = 0; i < 8; i++) {
-      await post(app, `${OTHER}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: `wrong-guess-${i}` }).expect(400);
+      await post(app, `${OTHER}/auth/register`, {
+        email: 'pat@example.com',
+        name: 'Pat',
+        password: `wrong-guess-${i}`,
+      }).expect(400);
     }
-    await post(app, `${OTHER}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: 'pat-password-1' }).expect(429);
+    await post(app, `${OTHER}/auth/register`, {
+      email: 'pat@example.com',
+      name: 'Pat',
+      password: 'pat-password-1',
+    }).expect(429);
   });
 
   it('requires the existing password to start a league with an email that already has a login', async () => {
     const { app } = setup();
-    await post(app, `${OAKDALE}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: 'pat-password-1' }).expect(201);
-    const wrong = await post(app, '/api/leagues', { ...league, adminEmail: 'pat@example.com' });
+    await post(app, `${OAKDALE}/auth/register`, {
+      email: 'pat@example.com',
+      name: 'Pat',
+      password: 'pat-password-1',
+    }).expect(201);
+    const wrong = await post(app, '/api/leagues', {
+      ...league,
+      adminEmail: 'pat@example.com',
+    });
     expect(wrong.status).toBe(403);
-    const ok = await post(app, '/api/leagues', { ...league, adminEmail: 'pat@example.com', adminPassword: 'pat-password-1' });
+    const ok = await post(app, '/api/leagues', {
+      ...league,
+      adminEmail: 'pat@example.com',
+      adminPassword: 'pat-password-1',
+    });
     expect(ok.status).toBe(201);
-    const login = await post(app, `${OTHER}/auth/login`, { email: 'pat@example.com', password: 'pat-password-1' });
+    const login = await post(app, `${OTHER}/auth/login`, {
+      email: 'pat@example.com',
+      password: 'pat-password-1',
+    });
     expect(login.status).toBe(200);
     expect(login.body.role).toBe('admin');
   });
 
   it('backs up the shared logins with the rest of the data', async () => {
     const { registry } = setup();
-    const file = await runBackup(registry.directorySource, { dir: join(mkdtempSync(join(tmpdir(), 'oakdale-dirbk-')), 'x'), keep: 3 });
+    const file = await runBackup(registry.directorySource, {
+      dir: join(mkdtempSync(join(tmpdir(), 'oakdale-dirbk-')), 'x'),
+      keep: 3,
+    });
     const raw = new Database(file, { readonly: true });
     const row = raw.prepare('SELECT email FROM identities WHERE email = ?').get('admin@oakdale.local');
     raw.close();
@@ -175,18 +291,74 @@ describe('One login across leagues', () => {
   });
 });
 
-describe('League search', () => {
-  it('finds leagues by name or address, needs two letters, and shows names only', async () => {
+describe('League list and search', () => {
+  it('lists leagues A to Z and narrows by name, city, state or description', async () => {
     const { app } = setup();
     await post(app, '/api/leagues', league).expect(201);
+    await post(app, '/api/leagues', {
+      ...league,
+      name: 'Alpha Co-ed League',
+      adminEmail: 'alpha@example.com',
+      city: 'Reno',
+      state: 'Nevada',
+      description: 'Sunday co-ed slowpitch',
+    }).expect(201);
 
-    expect((await request(app).get('/api/leagues?q=tuesday')).body).toEqual([{ slug: SLUG, name: league.name }]);
-    expect((await request(app).get('/api/leagues?q=SLOWPITCH')).body).toHaveLength(1);
-    expect((await request(app).get('/api/leagues?q=oak')).body).toEqual([{ slug: 'oakdale', name: "Oakdale Men's Softball" }]);
-    expect((await request(app).get('/api/leagues?q=zzzz')).body).toEqual([]);
-    // Too short (or missing) returns nothing, so the whole list is never handed out.
-    expect((await request(app).get('/api/leagues?q=t')).body).toEqual([]);
-    expect((await request(app).get('/api/leagues')).body).toEqual([]);
-    expect(JSON.stringify((await request(app).get('/api/leagues?q=tuesday')).body)).not.toContain('boss@');
+    const all = (await request(app).get('/api/leagues')).body;
+    expect(all.map((l: { name: string }) => l.name)).toEqual([
+      'Alpha Co-ed League',
+      "Oakdale Men's Softball",
+      'Tuesday Night Slowpitch',
+    ]);
+    expect(all[0]).toEqual({
+      slug: 'alpha-co-ed-league',
+      name: 'Alpha Co-ed League',
+      city: 'Reno',
+      state: 'NV',
+      description: 'Sunday co-ed slowpitch',
+    });
+
+    const names = async (q: string) =>
+      (await request(app).get(`/api/leagues?q=${encodeURIComponent(q)}`)).body.map((l: { name: string }) => l.name);
+    expect(await names('tuesday')).toEqual(['Tuesday Night Slowpitch']);
+    expect(await names('SLOWPITCH')).toEqual(['Alpha Co-ed League', 'Tuesday Night Slowpitch']);
+    expect(await names('modesto')).toEqual(['Tuesday Night Slowpitch']);
+    expect(await names('oakdale')).toEqual(["Oakdale Men's Softball"]);
+    expect(await names('california')).toEqual(["Oakdale Men's Softball", 'Tuesday Night Slowpitch']);
+    expect(await names('CA')).toEqual(["Oakdale Men's Softball", 'Tuesday Night Slowpitch']);
+    expect(await names('nv')).toEqual(['Alpha Co-ed League']);
+    expect(await names('sunday')).toEqual(['Alpha Co-ed League']);
+    // Every word has to match something.
+    expect(await names('modesto nevada')).toEqual([]);
+    expect(await names('oakdale ca')).toEqual(["Oakdale Men's Softball"]);
+    expect(await names('zzzz')).toEqual([]);
+    expect(await names('')).toHaveLength(3);
+    expect(JSON.stringify(all)).not.toMatch(/@|ownerEmail/);
+  });
+
+  it('asks for the city and state when a league is created', async () => {
+    const { app } = setup();
+    expect((await post(app, '/api/leagues', { ...league, city: '' })).status).toBe(400);
+    expect((await post(app, '/api/leagues', { ...league, state: 'Narnia' })).status).toBe(400);
+    expect((await post(app, '/api/leagues', { ...league, description: 'x'.repeat(121) })).status).toBe(400);
+    const ok = await post(app, '/api/leagues', { ...league, state: 'california' });
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({ city: 'Modesto', state: 'CA' });
+  });
+});
+
+describe('Upgrading an existing league directory', () => {
+  it('adds the league details to an older directory and fills in Oakdale', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oakdale-upgrade-'));
+    const old = new Database(join(dir, 'leagues.db'));
+    old.exec(
+      `CREATE TABLE leagues (slug TEXT PRIMARY KEY, name TEXT NOT NULL, ownerEmail TEXT, createdAt TEXT NOT NULL)`,
+    );
+    old.prepare("INSERT INTO leagues VALUES ('oakdale', 'Oakdale Men''s Softball', NULL, '2026-01-01')").run();
+    old.close();
+    const registry = new LeagueRegistry(dir, new LeagueStore(dir));
+    open.push(registry);
+    expect(registry.get('oakdale')).toMatchObject({ city: 'Oakdale', state: 'CA' });
+    expect(registry.search('oakdale ca')).toHaveLength(1);
   });
 });

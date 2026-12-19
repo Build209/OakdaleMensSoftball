@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import { LeagueStore } from './store.js';
 import { isDeliverableEmail } from './mailer.js';
 import { IdentityDirectory, linkExistingAccounts } from './identities.js';
+import { US_STATES, normalizeState } from './usStates.js';
 
 /** The original league. It keeps using the existing database file, so nothing moves. */
 export const DEFAULT_LEAGUE_SLUG = 'oakdale';
@@ -19,6 +20,10 @@ export interface LeagueInfo {
   name: string;
   ownerEmail: string | null;
   createdAt: string;
+  city: string | null;
+  /** Two-letter US state code. */
+  state: string | null;
+  description: string | null;
 }
 
 export interface CreateLeagueInput {
@@ -27,6 +32,9 @@ export interface CreateLeagueInput {
   adminEmail: string;
   adminName: string;
   adminPassword: string;
+  city: string;
+  state: string;
+  description?: string;
 }
 
 export class LeagueError extends Error {
@@ -90,9 +98,17 @@ export class LeagueRegistry {
       ownerEmail TEXT,
       createdAt TEXT NOT NULL
     )`);
+    const columns = (this.dir.prepare('PRAGMA table_info(leagues)').all() as { name: string }[]).map((c) => c.name);
+    for (const col of ['city', 'state', 'description']) {
+      if (!columns.includes(col)) this.dir.exec(`ALTER TABLE leagues ADD COLUMN ${col} TEXT`);
+    }
     this.dir
       .prepare('INSERT OR IGNORE INTO leagues (slug, name, ownerEmail, createdAt) VALUES (?, ?, NULL, ?)')
       .run(DEFAULT_LEAGUE_SLUG, opts.defaultName ?? "Oakdale Men's Softball", new Date().toISOString());
+    // The original league is in Oakdale, California; fill that in once.
+    this.dir
+      .prepare("UPDATE leagues SET city = 'Oakdale', state = 'CA' WHERE slug = ? AND city IS NULL AND state IS NULL")
+      .run(DEFAULT_LEAGUE_SLUG);
     this.identities = new IdentityDirectory(this.dir);
     linkExistingAccounts(defaultStore, this.identities);
     this.open.set(DEFAULT_LEAGUE_SLUG, { store: defaultStore, inFlight: 0, lastUsed: Date.now() });
@@ -105,6 +121,25 @@ export class LeagueRegistry {
 
   list(): LeagueInfo[] {
     return this.dir.prepare('SELECT * FROM leagues ORDER BY createdAt, slug').all() as LeagueInfo[];
+  }
+
+  /**
+   * Leagues matching `query` (every word must match the name, address, city, state or description), A to Z. An empty query lists every league. Capped at `limit`.
+   */
+  search(query: string, limit = 200): LeagueInfo[] {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    return this.list()
+      .filter((l) => {
+        const code = (l.state ?? '').toLowerCase();
+        const hay = [l.name, l.slug, l.city, US_STATES[l.state ?? ''], l.description]
+          .filter(Boolean)
+          .join('\n')
+          .toLowerCase();
+        // A two-letter state code only counts as a whole word, so "ca" does not match "Oakdale".
+        return terms.every((t) => hay.includes(t) || t === code);
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+      .slice(0, limit);
   }
 
   get(slug: string): LeagueInfo | undefined {
@@ -161,6 +196,12 @@ export class LeagueRegistry {
     if (!isDeliverableEmail(email)) throw new LeagueError('Enter a real email address for the commissioner');
     if (input.adminPassword.length < 8) throw new LeagueError('Password must be at least 8 characters');
     const adminName = input.adminName.trim() || 'League Commissioner';
+    const city = (input.city ?? '').trim();
+    if (city.length < 2 || city.length > 60) throw new LeagueError('Enter the city the league plays in');
+    const state = normalizeState(input.state ?? '');
+    if (!state) throw new LeagueError('Choose the state the league plays in');
+    const description = (input.description ?? '').trim();
+    if (description.length > 120) throw new LeagueError('Description must be 120 characters or fewer');
     // Someone who already has a login uses it, so a league can never be created over another person's email.
     const existing = this.identities.find(email);
     if (existing && !this.identities.verify(email, input.adminPassword)) {
@@ -171,8 +212,10 @@ export class LeagueRegistry {
     // Claim the web address first; the primary key makes this safe against races.
     try {
       this.dir
-        .prepare('INSERT INTO leagues (slug, name, ownerEmail, createdAt) VALUES (?, ?, ?, ?)')
-        .run(slug, name, email, createdAt);
+        .prepare(
+          'INSERT INTO leagues (slug, name, ownerEmail, createdAt, city, state, description) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(slug, name, email, createdAt, city, state, description || null);
     } catch {
       throw new LeagueError('That web address is already taken', 409);
     }
@@ -192,7 +235,7 @@ export class LeagueRegistry {
       rmSync(this.leagueDir(slug), { recursive: true, force: true });
       throw err;
     }
-    return { slug, name, ownerEmail: email, createdAt };
+    return this.get(slug)!;
   }
 
   /** Mark a league busy (so it is not closed mid-request); returns a release function. */

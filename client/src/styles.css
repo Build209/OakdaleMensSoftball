@@ -3462,3 +3462,15 @@ body {
   margin: 1.5rem 0 0.5rem;
   font-size: 0.85rem;
 }
+
+.modal-league {
+  margin: 0 0 0.75rem;
+  text-align: center;
+  font-size: 0.95rem;
+}
+.league-finder-results small {
+  display: block;
+  font-weight: 400;
+  color: #46525c;
+  margin-top: 0.1rem;
+}

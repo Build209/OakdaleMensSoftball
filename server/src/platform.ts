@@ -38,7 +38,11 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     maxFailures: options.loginMaxFailures ?? 8,
     windowMs: options.loginWindowMs ?? 15 * 60 * 1000,
   });
-  const shared: AppOptions = { ...options, identities: registry.identities, loginLimiter };
+  const shared: AppOptions = {
+    ...options,
+    identities: registry.identities,
+    loginLimiter,
+  };
   const defaultApp = createApp(defaultStore, shared);
 
   const appFor = (slug: string): Express | undefined => {
@@ -63,7 +67,10 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     return app;
   };
 
-  const createLimiter = new FailureLimiter({ maxFailures: options.createMaxPerHour ?? 5, windowMs: 3600_000 });
+  const createLimiter = new FailureLimiter({
+    maxFailures: options.createMaxPerHour ?? 5,
+    windowMs: 3600_000,
+  });
   const json = express.json({ limit: '10kb' });
 
   outer.use('/api/leagues', cors({ origin: true, credentials: true }));
@@ -72,21 +79,18 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     res.json({ signupOpen: Boolean(options.allowLeagueSignup) });
   });
 
-  // Search the public league list by name or web address. Needs at least two letters so the
-  // whole directory is never handed out in one request; shows names only, never emails.
+  // The public league list, A to Z, narrowed by ?q= (name, address, city, state, description).
+  // Public details only, never emails. Capped so one request cannot grow without bound.
+  const publicLeague = (l: { slug: string; name: string; city: string | null; state: string | null; description: string | null }) => ({
+    slug: l.slug,
+    name: l.name,
+    city: l.city,
+    state: l.state,
+    description: l.description,
+  });
   outer.get('/api/leagues', (req: Request, res: Response) => {
-    const q = String(req.query.q ?? '').trim().toLowerCase();
-    if (q.length < 2 || q.length > 80) {
-      res.json([]);
-      return;
-    }
-    res.json(
-      registry
-        .list()
-        .filter((l) => l.name.toLowerCase().includes(q) || l.slug.includes(q))
-        .slice(0, 20)
-        .map((l) => ({ slug: l.slug, name: l.name })),
-    );
+    const q = String(req.query.q ?? '').trim().slice(0, 80);
+    res.json(registry.search(q).map(publicLeague));
   });
 
   outer.get('/api/leagues/:slug', (req: Request, res: Response) => {
@@ -95,7 +99,7 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
       res.status(404).json({ error: 'League not found' });
       return;
     }
-    res.json({ slug: info.slug, name: info.name });
+    res.json(publicLeague(info));
   });
 
   outer.post('/api/leagues', json, (req: Request, res: Response) => {
@@ -107,7 +111,9 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     const wait = createLimiter.retryAfterSeconds(key);
     if (wait > 0) {
       res.set('Retry-After', String(wait));
-      res.status(429).json({ error: 'Too many leagues created from this connection. Try again later.' });
+      res.status(429).json({
+        error: 'Too many leagues created from this connection. Try again later.',
+      });
       return;
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -119,10 +125,13 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
         adminEmail: str(body.adminEmail),
         adminName: str(body.adminName),
         adminPassword: str(body.adminPassword),
+        city: str(body.city),
+        state: str(body.state),
+        description: str(body.description),
       });
       // Only successful creations count (they are what uses disk); typos do not lock anyone out.
       createLimiter.recordFailure(key);
-      res.status(201).json({ slug: league.slug, name: league.name });
+      res.status(201).json(publicLeague(league));
     } catch (err) {
       if (err instanceof LeagueError) {
         res.status(err.status).json({ error: err.message });
@@ -155,7 +164,12 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
       icons: [
         { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
         { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
-        { src: '/maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        {
+          src: '/maskable-icon-512x512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'maskable',
+        },
       ],
     });
   });

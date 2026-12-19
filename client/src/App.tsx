@@ -197,7 +197,7 @@ export default function App() {
     return (
       <>
         <MaintenancePage leagueName={brand.isDefault ? 'Oakdale Mens Softball' : leagueName} onSignIn={() => openAuth('login')} />
-        {authOpen && <AuthModal onClose={() => setAuthOpen(false)} initialMode="login" loginOnly />}
+        {authOpen && <AuthModal onClose={() => setAuthOpen(false)} initialMode="login" loginOnly leagueName={leagueName} />}
       </>
     );
   }
@@ -284,7 +284,7 @@ export default function App() {
         )}
       </nav>
 
-      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} initialMode={authMode} />}
+      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} initialMode={authMode} leagueName={leagueName} />}
       {profileOpen && user && <ProfileModal onClose={() => setProfileOpen(false)} />}
       {chatOpen && user && canOpenTeamChat(user) && <TeamChatModal onClose={() => setChatOpen(false)} />}
     </div>
@@ -335,10 +335,12 @@ function AuthModal({
   onClose,
   initialMode = 'login',
   loginOnly = false,
+  leagueName,
 }: {
   onClose: () => void;
   initialMode?: 'login' | 'register';
   loginOnly?: boolean;
+  leagueName?: string;
 }) {
   const { login, register } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>(loginOnly ? 'login' : initialMode);
@@ -366,6 +368,11 @@ function AuthModal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
+        {leagueName && (
+          <p className="modal-league">
+            {mode === 'register' ? 'Joining' : 'Signing in to'} <strong>{leagueName}</strong>
+          </p>
+        )}
         <div className="modal-tabs">
           <button className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>
             Sign in

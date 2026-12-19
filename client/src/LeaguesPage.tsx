@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from './api';
+import { US_STATE_OPTIONS } from './usStates';
 
 /** Simple web address suggestion from a league name ("Friday Night" becomes "friday-night"). */
 export function suggestSlug(name: string): string {
@@ -20,6 +21,9 @@ export default function LeaguesPage() {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [slugEdited, setSlugEdited] = useState(false);
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [description, setDescription] = useState('');
   const [adminName, setAdminName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -58,6 +62,9 @@ export default function LeaguesPage() {
         adminName,
         adminEmail: email,
         adminPassword: password,
+        city,
+        state,
+        description: description.trim() || undefined,
       });
       setCreated(league);
     } catch (err) {
@@ -138,6 +145,30 @@ export default function LeaguesPage() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 required
+              />
+            </label>
+            <label>
+              City
+              <input value={city} onChange={(e) => setCity(e.target.value)} maxLength={60} required />
+            </label>
+            <label>
+              State
+              <select value={state} onChange={(e) => setState(e.target.value)} required>
+                <option value="">Choose a state</option>
+                {US_STATE_OPTIONS.map(([code, label]) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              About the league (optional)
+              <input
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={120}
+                placeholder="Sunday co-ed slowpitch"
               />
             </label>
             <label>

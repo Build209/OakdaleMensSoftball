@@ -42,6 +42,8 @@ const newLeague = {
   adminEmail: 'boss@example.com',
   adminName: 'The Boss',
   adminPassword: 'boss-password-1',
+  city: 'Modesto',
+  state: 'CA',
 };
 
 describe('slugs', () => {

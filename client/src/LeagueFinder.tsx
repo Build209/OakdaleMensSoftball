@@ -18,24 +18,23 @@ export default function LeagueFinder() {
 
   const term = query.trim();
   useEffect(() => {
-    if (term.length < 2) {
-      setResults(null);
-      setFailed(false);
-      return;
-    }
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      api
-        .searchLeagues(term)
-        .then((found) => {
-          if (cancelled) return;
-          setResults(found);
-          setFailed(false);
-        })
-        .catch(() => {
-          if (!cancelled) setFailed(true);
-        });
-    }, 250);
+    // The full A-Z list loads straight away; typing narrows it after a short pause.
+    const timer = window.setTimeout(
+      () => {
+        api
+          .searchLeagues(term)
+          .then((found) => {
+            if (cancelled) return;
+            setResults(found);
+            setFailed(false);
+          })
+          .catch(() => {
+            if (!cancelled) setFailed(true);
+          });
+      },
+      term ? 250 : 0,
+    );
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -54,46 +53,56 @@ export default function LeagueFinder() {
 
   return (
     <div className="league-finder-page">
-    <main className="league-finder">
-      <img className="league-finder-logo" src="/app-icon.svg" alt="" width="56" height="56" />
-      <h1>Find your league</h1>
-      <p className="muted-copy">Search by league name. Once you pick one, you will see its schedule, standings and teams.</p>
-      <form onSubmit={onSubmit} role="search">
-        <label>
-          League name
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Start typing a league name"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoFocus
-          />
-        </label>
-      </form>
-      {failed && <p className="error">Could not search right now. Check your connection and try again.</p>}
-      {results && results.length > 0 && (
-        <ul className="league-finder-results">
-          {results.map((league) => (
-            <li key={league.slug}>
-              <button type="button" onClick={() => choose(league)}>
-                {league.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {results && results.length === 0 && !failed && (
-        <p className="muted-copy">No league found with that name. Check the spelling, or ask your commissioner for the exact name.</p>
-      )}
-      {signupOpen && (
-        <p className="league-finder-start">
-          Running a league? <a href="/leagues">Start one</a>
+      <main className="league-finder">
+        <img className="league-finder-logo" src="/app-icon.svg" alt="" width="56" height="56" />
+        <h1>Find your league</h1>
+        <p className="muted-copy">
+          Pick your league from the list, or search by name. Once you pick one, you will see its schedule, standings and
+          teams.
         </p>
-      )}
-    </main>
+        <form onSubmit={onSubmit} role="search">
+          <label>
+            Search leagues
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search leagues"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoFocus
+            />
+          </label>
+        </form>
+        {failed && <p className="error">Could not search right now. Check your connection and try again.</p>}
+        {results && results.length > 0 && (
+          <ul className="league-finder-results">
+            {results.map((league) => (
+              <li key={league.slug}>
+                <button type="button" onClick={() => choose(league)}>
+                  {league.name}
+                {(league.city || league.state) && (
+                  <small>{[league.city, league.state].filter(Boolean).join(', ')}</small>
+                )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {results && results.length === 0 && !failed && (
+          <p className="muted-copy">
+            {term
+              ? 'No league found with that name. Check the spelling, or ask your commissioner for the exact name.'
+              : 'No leagues yet.'}
+          </p>
+        )}
+        {signupOpen && (
+          <p className="league-finder-start">
+            Running a league? <a href="/leagues">Start one</a>
+          </p>
+        )}
+      </main>
     </div>
   );
 }

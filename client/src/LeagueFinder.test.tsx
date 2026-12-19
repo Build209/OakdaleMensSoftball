@@ -49,21 +49,44 @@ describe('league memory', () => {
 });
 
 describe('LeagueFinder', () => {
-  it('shows only a search box until something is typed', () => {
-    mockFetch(() => ({ body: { signupOpen: false } }));
+  it('shows the full list straight away, then narrows it when searching', async () => {
+    const asked: string[] = [];
+    mockFetch((url) => {
+      if (url === '/api/platform') return { body: { signupOpen: false } };
+      asked.push(url);
+      return {
+        body: url.endsWith('q=fri')
+          ? [{ slug: 'friday-night', name: 'Friday Night Slowpitch' }]
+          : [
+              { slug: 'alpha', name: 'Alpha League' },
+              { slug: 'friday-night', name: 'Friday Night Slowpitch' },
+            ],
+      };
+    });
     render(<LeagueFinder />);
-    expect(screen.getByLabelText(/League name/i)).toBeInTheDocument();
-    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Search leagues/i)).toBeInTheDocument();
+    const buttons = await screen.findAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual(['Alpha League', 'Friday Night Slowpitch']);
+    fireEvent.change(screen.getByLabelText(/Search leagues/i), {
+      target: { value: 'fri' },
+    });
+    await waitFor(() => expect(screen.getAllByRole('button')).toHaveLength(1));
+    expect(asked).toContain('/api/leagues?q=fri');
   });
 
   it('finds a league, remembers the choice and opens it', async () => {
     mockFetch((url) => {
       if (url === '/api/platform') return { body: { signupOpen: false } };
-      if (url.startsWith('/api/leagues?q=')) return { body: [{ slug: 'friday-night', name: 'Friday Night Slowpitch' }] };
+      if (url.startsWith('/api/leagues?q='))
+        return {
+          body: [{ slug: 'friday-night', name: 'Friday Night Slowpitch' }],
+        };
       return { status: 404, body: {} };
     });
     render(<LeagueFinder />);
-    fireEvent.change(screen.getByLabelText(/League name/i), { target: { value: 'friday' } });
+    fireEvent.change(screen.getByLabelText(/Search leagues/i), {
+      target: { value: 'friday' },
+    });
     fireEvent.click(await screen.findByRole('button', { name: 'Friday Night Slowpitch' }));
     expect(lastLeague()).toBe('friday-night');
     expect(assign).toHaveBeenCalledWith('/l/friday-night');
@@ -75,7 +98,9 @@ describe('LeagueFinder', () => {
       return { body: [] };
     });
     render(<LeagueFinder />);
-    fireEvent.change(screen.getByLabelText(/League name/i), { target: { value: 'zzz' } });
+    fireEvent.change(screen.getByLabelText(/Search leagues/i), {
+      target: { value: 'zzz' },
+    });
     expect(await screen.findByText(/No league found/i)).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /Start one/i })).toHaveAttribute('href', '/leagues');
   });
