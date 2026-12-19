@@ -3880,3 +3880,64 @@ body {
   margin: 1rem 0;
 }
 
+
+/* Set up your league checklist */
+.setup-checklist {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  margin: 0.75rem 0 1rem;
+  background: #fff;
+}
+
+.setup-checklist h3 {
+  margin: 0 0 0.15rem;
+}
+
+.setup-checklist ol {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.setup-checklist li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+.setup-checklist li > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.setup-checklist li.done {
+  color: #46525c;
+}
+
+.setup-mark {
+  flex: none;
+  width: 1.2rem;
+  text-align: center;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.setup-checklist li.done .setup-mark {
+  color: #1d5c36;
+}
+
+.setup-complete {
+  margin: 0.5rem 0;
+  color: #1d5c36;
+  font-weight: 600;
+}
+
+.landing-hero > .league-avatar {
+  margin-bottom: 0.75rem;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}

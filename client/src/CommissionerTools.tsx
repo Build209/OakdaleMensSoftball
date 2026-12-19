@@ -129,7 +129,7 @@ export function LeagueSetupPanel({ onChanged }: { onChanged?: () => void }) {
   }
 
   return (
-    <section className="commish-panel" aria-label="Teams and managers">
+    <section className="commish-panel" id="setup-teams" aria-label="Teams and managers">
       <h3>Teams and managers</h3>
 
       <form className="add-row commish-limit" onSubmit={saveLimit}>
@@ -443,7 +443,7 @@ export function ScheduleTools({ onChanged, refresh = 0 }: { onChanged?: () => vo
   );
 
   return (
-    <section className="commish-panel" aria-label="Schedule">
+    <section className="commish-panel" id="setup-schedule" aria-label="Schedule">
       <h3>Schedule</h3>
       {missingTeams && (
         <p className="member-empty">
@@ -937,7 +937,7 @@ export function LeagueLogoPanel() {
   }
 
   return (
-    <div className="league-logo-panel">
+    <div className="league-logo-panel" id="setup-logo">
       <h3>League logo</h3>
       <p className="theme-help">
         Optional. Until you add one, your league shows the first letter of its name. A square picture works best.
@@ -1011,7 +1011,7 @@ export function FieldAddressPanel() {
   }
 
   return (
-    <form className="field-address-panel" onSubmit={save}>
+    <form className="field-address-panel" id="setup-field-address" onSubmit={save}>
       <h3>Field address</h3>
       <p className="theme-help">
         Required. Only people on a team in your league see it: players once a manager approves them, and managers once
@@ -1106,6 +1106,154 @@ export function WhereWePlayCard() {
       <a className="link-btn" href={directionsUrl(address)} target="_blank" rel="noopener noreferrer">
         Directions
       </a>
+    </section>
+  );
+}
+
+/** Text a brand-new league starts with, so the checklist can tell whether the commissioner has written their own. */
+const STARTER_RULES_MARKER = 'The league commissioner can edit these rules from the Admin tab.';
+const STARTER_WELCOME = 'Welcome! The commissioner can change this message from the Admin tab.';
+
+interface SetupItem {
+  id: string;
+  label: string;
+  hint: string;
+  done: boolean;
+  optional?: boolean;
+  /** Element to scroll to; items without one are found further down in Admin. */
+  target?: string;
+}
+
+/**
+ * "Set up your league": what a new commissioner still has to do, ticked off from the league's real data.
+ * It disappears into a one-line "all set" once every required step is done.
+ */
+export function SetupChecklist({ refresh = 0 }: { refresh?: number }) {
+  const [items, setItems] = useState<SetupItem[] | null>(null);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1);
+    window.addEventListener(FIELD_ADDRESS_CHANGED_EVENT, bump);
+    window.addEventListener(LOGO_CHANGED_EVENT, bump);
+    return () => {
+      window.removeEventListener(FIELD_ADDRESS_CHANGED_EVENT, bump);
+      window.removeEventListener(LOGO_CHANGED_EVENT, bump);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const slug = currentLeagueSlug() ?? DEFAULT_LEAGUE;
+    const safe = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+    void Promise.all([
+      safe(api.getFieldAddress()),
+      safe(api.getTeamLimit()),
+      safe(api.getSchedule()),
+      safe(api.getRules()),
+      safe(api.getLanding()),
+      fetchLeaguePublic(slug),
+    ]).then(([address, limit, games, rules, landing, league]) => {
+      if (cancelled) return;
+      const teamCount = limit?.count ?? 0;
+      const teamsDone = limit?.limit != null ? teamCount >= limit.limit && teamCount > 0 : teamCount >= 2;
+      setItems([
+        {
+          id: 'address',
+          label: 'Add your field address',
+          hint: 'Required. Players see it once a manager approves them.',
+          done: Boolean(address?.fieldAddress),
+          target: 'setup-field-address',
+        },
+        {
+          id: 'limit',
+          label: 'Set how many teams you will have',
+          hint: 'Sign-up stops when the league is full.',
+          done: limit?.limit != null,
+          target: 'setup-teams',
+        },
+        {
+          id: 'teams',
+          label: 'Sign up your teams and managers',
+          hint: limit?.limit != null ? `${teamCount} of ${limit.limit} signed up.` : `${teamCount} signed up so far.`,
+          done: teamsDone,
+          target: 'setup-teams',
+        },
+        {
+          id: 'schedule',
+          label: 'Build your schedule',
+          hint: 'Pick the first game date, number of weeks, park and times.',
+          done: (games?.length ?? 0) > 0,
+          target: 'setup-schedule',
+        },
+        {
+          id: 'rules',
+          label: 'Write your league rules',
+          hint: 'Edit them from the Rules page.',
+          done: Boolean(rules?.rules) && !rules!.rules.includes(STARTER_RULES_MARKER),
+        },
+        {
+          id: 'welcome',
+          label: 'Write your welcome message',
+          hint: 'Edit it from the Home page.',
+          done: Boolean(landing?.body) && landing!.body !== STARTER_WELCOME,
+        },
+        {
+          id: 'logo',
+          label: 'Add a league logo',
+          hint: 'Optional. Until then your league shows its first letter.',
+          done: Boolean(league?.logoUrl),
+          optional: true,
+          target: 'setup-logo',
+        },
+      ]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [refresh, tick]);
+
+  if (!items) return null;
+  const required = items.filter((i) => !i.optional);
+  const doneCount = required.filter((i) => i.done).length;
+  if (doneCount === required.length) {
+    return (
+      <p className="setup-complete" role="status">
+        Your league is set up. Everything required is done.
+      </p>
+    );
+  }
+  return (
+    <section className="setup-checklist" aria-label="Set up your league">
+      <h3>Set up your league</h3>
+      <p className="theme-help">
+        {doneCount} of {required.length} required steps done.
+      </p>
+      <ol>
+        {items.map((item) => (
+          <li key={item.id} className={item.done ? 'done' : ''}>
+            <span className="setup-mark" aria-hidden="true">
+              {item.done ? '✓' : '○'}
+            </span>
+            <span>
+              {item.target && !item.done ? (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => document.getElementById(item.target!)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                >
+                  {item.label}
+                </button>
+              ) : (
+                item.label
+              )}
+              {item.optional ? ' (optional)' : ''}
+              {item.done && <span className="visually-hidden"> (done)</span>}
+              {!item.done && <small className="muted-copy">{item.hint}</small>}
+            </span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from './auth';
-import { FieldAddressPanel, LeagueLogoPanel, WhereWePlayCard, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
+import { FieldAddressPanel, LeagueLogoPanel, SetupChecklist, WhereWePlayCard, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
 
 vi.mock('./image', async (orig) => ({
   ...(await orig<typeof import('./image')>()),
@@ -372,5 +372,82 @@ describe('Field address', () => {
     mockApi(admin, (c) => (c.url.endsWith('/api/field-address') ? { body: { fieldAddress: null } } : undefined));
     wrap(<WhereWePlayCard />);
     expect(await screen.findByText(/Add your league's field address in Admin/)).toBeInTheDocument();
+  });
+});
+
+describe('SetupChecklist', () => {
+  const STARTER_RULES = 'TUESDAY — LEAGUE RULES\n\nThe league commissioner can edit these rules from the Admin tab.';
+  const STARTER_WELCOME = 'Welcome! The commissioner can change this message from the Admin tab.';
+
+  function mockLeague(state: {
+    address: string | null;
+    limit: number | null;
+    count: number;
+    games: number;
+    rules: string;
+    welcome: string;
+    logoUrl: string | null;
+  }) {
+    mockApi(admin, (c) => {
+      if (c.url.endsWith('/api/field-address')) return { body: { fieldAddress: state.address } };
+      if (c.url.endsWith('/api/team-limit')) return { body: { limit: state.limit, count: state.count } };
+      if (c.url.endsWith('/api/schedule')) return { body: Array.from({ length: state.games }, (_, i) => ({ id: `g${i}` })) };
+      if (c.url.endsWith('/api/rules')) return { body: { rules: state.rules } };
+      if (c.url.endsWith('/api/landing')) return { body: { headline: 'H', body: state.welcome } };
+      if (c.url === '/api/leagues/oakdale') return { body: { slug: 'oakdale', name: 'Oakdale', logoUrl: state.logoUrl } };
+      return undefined;
+    });
+  }
+
+  it('lists what a brand-new league still needs, with the logo marked optional', async () => {
+    mockLeague({ address: null, limit: null, count: 0, games: 0, rules: STARTER_RULES, welcome: STARTER_WELCOME, logoUrl: null });
+    wrap(<SetupChecklist />);
+    expect(await screen.findByText('0 of 6 required steps done.')).toBeInTheDocument();
+    for (const label of [
+      'Add your field address',
+      'Set how many teams you will have',
+      'Sign up your teams and managers',
+      'Build your schedule',
+      'Write your league rules',
+      'Write your welcome message',
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByText(/Add a league logo/)).toBeInTheDocument();
+    expect(screen.getByText(/\(optional\)/)).toBeInTheDocument();
+  });
+
+  it('ticks steps off from the league\'s real data', async () => {
+    mockLeague({
+      address: '1 Park Way, Modesto',
+      limit: 4,
+      count: 2,
+      games: 0,
+      rules: 'My own rules',
+      welcome: 'Come play!',
+      logoUrl: null,
+    });
+    wrap(<SetupChecklist />);
+    expect(await screen.findByText('4 of 6 required steps done.')).toBeInTheDocument();
+    expect(screen.getByText('2 of 4 signed up.')).toBeInTheDocument();
+    // Open steps are buttons that jump to the right panel; done steps are plain text.
+    expect(screen.getByRole('button', { name: 'Build your schedule' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign up your teams and managers' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add your field address' })).toBeNull();
+  });
+
+  it('collapses to a short note once every required step is done', async () => {
+    mockLeague({
+      address: '1 Park Way, Modesto',
+      limit: 2,
+      count: 2,
+      games: 6,
+      rules: 'My own rules',
+      welcome: 'Come play!',
+      logoUrl: null,
+    });
+    wrap(<SetupChecklist />);
+    expect(await screen.findByText(/Your league is set up/)).toBeInTheDocument();
+    expect(screen.queryByText(/required steps done/)).toBeNull();
   });
 });

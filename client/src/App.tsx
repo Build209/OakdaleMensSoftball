@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { createPortal } from 'react-dom';
 import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
-import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools, WhereWePlayCard } from './CommissionerTools';
+import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools, SetupChecklist, WhereWePlayCard } from './CommissionerTools';
 import LeagueAvatar from './LeagueAvatar';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
@@ -1048,6 +1048,7 @@ function LeagueLanding({
   const { user } = useAuth();
   const brand = useLeagueBrand();
   const isAdmin = user?.role === 'admin';
+  const landingLogoUrl = useLeagueLogoUrl();
   const [landing, setLanding] = useState<Landing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -1126,7 +1127,7 @@ function LeagueLanding({
   return (
     <div className="landing">
       <section className="landing-hero">
-        <img className="landing-logo" src="/app-icon.svg" alt="" width="56" height="56" />
+        <LeagueAvatar name={brand.isDefault ? 'Oakdale Mens Softball' : brand.name || 'League'} logoUrl={landingLogoUrl} size={64} />
         <p className="landing-league">{brand.isDefault ? 'Oakdale Mens Softball' : brand.name ?? ''}</p>
         <h1 className="landing-headline">{landing.headline}</h1>
         {brand.isDefault && (
@@ -4488,13 +4489,20 @@ function Admin() {
   return (
     <section className="card">
       <h2>League Admin</h2>
+      <SetupChecklist refresh={toolsVersion} />
       <LeagueSetupPanel
         onChanged={() => {
           load();
           setToolsVersion((v) => v + 1);
         }}
       />
-      <ScheduleTools refresh={toolsVersion} onChanged={load} />
+      <ScheduleTools
+        refresh={toolsVersion}
+        onChanged={() => {
+          load();
+          setToolsVersion((v) => v + 1);
+        }}
+      />
       <section className="commish-panel" aria-label="Messages">
         <h3>Messages</h3>
         <NoticeComposer refresh={toolsVersion} />
