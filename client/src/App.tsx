@@ -4092,7 +4092,7 @@ function ColorSchemeAdmin({
   onMessage: (message: string | null) => void;
 }) {
   const [theme, setTheme] = useState<Theme | null>(null);
-  const [selected, setSelected] = useState<ThemeId>('liberty');
+  const [selected, setSelected] = useState<ThemeId>('ballpark');
   const [primary, setPrimary] = useState('#1d3557');
   const [accent, setAccent] = useState('#f2a900');
   const [saving, setSaving] = useState(false);

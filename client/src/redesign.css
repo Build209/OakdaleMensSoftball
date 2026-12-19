@@ -1,0 +1,266 @@
+/*
+ * Ballpark redesign layer. Loaded after styles.css.
+ * Flat surfaces, hairline dividers, small corners, a condensed scoreboard face for
+ * headings and numbers. All colors still come from the league theme variables.
+ */
+:root {
+  --font-display: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif;
+  --radius: 4px;
+  --on-dark-muted: rgba(255, 255, 255, 0.78);
+}
+
+body {
+  font-family: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 16px;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Top bar */
+.app-bar {
+  background: var(--navy);
+}
+
+.app-bar-title {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.app-bar-kicker {
+  display: none;
+}
+
+.app-bar-sub {
+  color: var(--on-dark-muted);
+  font-weight: 500;
+}
+
+.app-logo {
+  border-radius: var(--radius);
+}
+
+.signin-btn {
+  background: #fff;
+  color: var(--navy);
+  border-radius: var(--radius);
+  min-height: 40px;
+  padding: 0.4rem 0.95rem;
+}
+
+.chat-icon-btn {
+  border-radius: var(--radius);
+}
+
+/* Surfaces */
+.card {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.card h2,
+.page-head h2,
+.home-week-games h2 {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.home-week-kicker,
+.home-notes-kicker,
+.player-next-kicker {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--accent-dark);
+}
+
+.primary-btn,
+.danger-btn {
+  border-radius: var(--radius);
+  min-height: 44px;
+}
+
+/* Home hero */
+.landing-hero {
+  background: var(--navy);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+.landing-logo {
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+.landing-league,
+.countdown-unit span {
+  color: var(--on-dark-muted);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.14em;
+}
+
+.landing-headline {
+  font-family: var(--font-display);
+  font-size: 2.3rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.landing-hero-blurb {
+  color: var(--on-dark-muted);
+}
+
+.landing-join-btn {
+  background: #fff;
+  color: var(--navy);
+  border-radius: var(--radius);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.landing-banner {
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+.countdown-unit {
+  border-radius: var(--radius);
+}
+
+.countdown-unit strong {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+}
+
+/* Game rows */
+.home-week-game,
+.game.is-expanded {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+.home-week-game.is-live {
+  border-color: #b42318;
+  box-shadow: inset 3px 0 0 #b42318;
+}
+
+.home-week-away,
+.home-week-home {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.home-week-badge,
+.home-week-chip {
+  border-radius: var(--radius);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  letter-spacing: 0.06em;
+}
+
+.game-toggle {
+  border-radius: var(--radius);
+}
+
+.game-score {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Standings and tables */
+.table-scroll {
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: none;
+}
+
+.table th,
+.table td {
+  padding: 0.7rem 0.15rem;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 0.5rem;
+}
+
+.table td:not(.team-cell) {
+  font-size: 0.95rem;
+}
+
+.table th {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  letter-spacing: 0.1em;
+}
+
+.table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.team-cell {
+  font-weight: 600;
+}
+
+.standings-table tbody tr.is-leader {
+  background: color-mix(in srgb, var(--accent) 9%, #fff);
+}
+
+.standings-table tbody tr.is-leader td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Bottom tabs */
+.tab-bar {
+  box-shadow: none;
+}
+
+.tab-item {
+  position: relative;
+  padding: 0.5rem 0.12rem 0.55rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  min-height: 56px;
+  justify-content: center;
+}
+
+.tab-item.active {
+  color: var(--accent-dark);
+}
+
+.tab-item.active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent-dark);
+}
+
+.tab-item.active svg {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

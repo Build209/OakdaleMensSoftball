@@ -1,4 +1,4 @@
-export type ThemeId = 'classic' | 'night' | 'grass' | 'clay' | 'liberty' | 'custom';
+export type ThemeId = 'ballpark' | 'classic' | 'night' | 'grass' | 'clay' | 'liberty' | 'custom';
 
 export interface ThemeColors {
   navy: string;
@@ -37,6 +37,24 @@ export interface Theme extends ThemeColors {
 const HEX = /^#([0-9a-f]{6})$/i;
 
 export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: 'ballpark',
+    label: 'Ballpark',
+    blurb: 'Field green, ink, and clean paper',
+    colors: {
+      navy: '#0e2a1c',
+      navyLight: '#14392a',
+      accent: '#1f7a45',
+      accentDark: '#14532d',
+      bg: '#f2f3f1',
+      card: '#ffffff',
+      text: '#11181f',
+      muted: '#5a6670',
+      border: '#d5d9d4',
+      heading: '#0e2a1c',
+      onAccent: '#ffffff',
+    },
+  },
   {
     id: 'liberty',
     label: 'Navy and gold',
@@ -129,7 +147,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
 ];
 
-export const DEFAULT_THEME_INPUT: ThemeInput = { id: 'liberty' };
+export const DEFAULT_THEME_INPUT: ThemeInput = { id: 'ballpark' };
 
 function clampByte(n: number): number {
   return Math.max(0, Math.min(255, Math.round(n)));
@@ -164,6 +182,7 @@ export function normalizeHex(value: unknown, fallback: string): string {
 
 export function isThemeId(value: unknown): value is ThemeId {
   return (
+    value === 'ballpark' ||
     value === 'classic' ||
     value === 'night' ||
     value === 'grass' ||
@@ -240,7 +259,7 @@ export function resolveTheme(input: ThemeInput): Theme {
 export function normalizeThemeInput(body: unknown): ThemeInput {
   const raw = (body ?? {}) as Partial<ThemeInput>;
   if (!isThemeId(raw.id)) {
-    throw new Error('id must be classic, night, grass, clay, liberty, or custom');
+    throw new Error('id must be ballpark, classic, night, grass, clay, liberty, or custom');
   }
   if (raw.id !== 'custom') return { id: raw.id };
   const fallback = THEME_PRESETS[0].colors;

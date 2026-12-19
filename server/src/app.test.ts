@@ -1075,16 +1075,17 @@ describe('Landing page', () => {
 });
 
 describe('Color scheme', () => {
-  it('returns the navy and gold theme to anyone without auth', async () => {
+  it('returns the ballpark theme to anyone without auth', async () => {
     const { app } = makeApp();
     const res = await request(app).get('/api/theme');
     expect(res.status).toBe(200);
-    expect(res.body.id).toBe('liberty');
-    expect(res.body.navy).toBe('#1d3557');
-    expect(res.body.accent).toBe('#f2a900');
-    expect(res.body.onAccent).toBe('#1d3557');
+    expect(res.body.id).toBe('ballpark');
+    expect(res.body.navy).toBe('#0e2a1c');
+    expect(res.body.accent).toBe('#1f7a45');
+    expect(res.body.onAccent).toBe('#ffffff');
     expect(res.body.presets).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ id: 'ballpark', label: 'Ballpark' }),
         expect.objectContaining({ id: 'liberty', label: 'Navy and gold' }),
         expect.objectContaining({ id: 'night', label: 'Night game' }),
         expect.objectContaining({ id: 'grass', label: 'Grass field' }),

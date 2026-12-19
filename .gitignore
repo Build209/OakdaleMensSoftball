@@ -13,3 +13,6 @@ data/*.db-*
 coverage/
 .vite/
 *.tsbuildinfo
+data/backups/
+data/leagues/
+data/leagues.db*
