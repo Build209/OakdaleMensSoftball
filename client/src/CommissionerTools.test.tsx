@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from './auth';
-import { LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
+import { LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
+
+vi.mock('./image', async (orig) => ({
+  ...(await orig<typeof import('./image')>()),
+  // jsdom cannot draw pictures, so the resize step is replaced by a fixed result.
+  fileToLogoDataUrl: vi.fn(async () => 'data:image/jpeg;base64,AAAA'),
+}));
 
 type Call = { method: string; url: string; body: unknown };
 type Handler = (call: Call) => { status?: number; body: unknown } | undefined;
@@ -262,5 +268,48 @@ describe('Messages', () => {
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/api/auth/me'))).toBe(true));
     await new Promise((r) => setTimeout(r, 20));
     expect(container.querySelector('form')).toBeNull();
+  });
+});
+
+describe('LeagueLogoPanel', () => {
+  it('shows the letter until a logo is uploaded, then lets the commissioner remove it', async () => {
+    let logoUrl: string | null = null;
+    const calls = mockApi(admin, (c) => {
+      if (c.url === '/api/leagues/oakdale') return { body: { slug: 'oakdale', name: "Oakdale Men's Softball", logoUrl } };
+      if (c.url.endsWith('/api/logo') && c.method === 'PUT') {
+        logoUrl = (c.body as { logo: string | null }).logo ? '/api/leagues/oakdale/logo?v=1' : null;
+        return { body: { ok: true } };
+      }
+      return undefined;
+    });
+    const { container } = wrap(<LeagueLogoPanel />);
+    await waitFor(() => expect(container.querySelector('.league-avatar-letter')?.textContent).toBe('O'));
+    expect(screen.getByText(/Optional/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove logo' })).toBeNull();
+
+    const file = new File(['x'], 'logo.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Choose league logo'), { target: { files: [file] } });
+    expect(await screen.findByText('Logo saved.')).toBeInTheDocument();
+    const put = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/api/logo'))!;
+    expect(put.body).toEqual({ logo: 'data:image/jpeg;base64,AAAA' });
+    await waitFor(() => expect(container.querySelector('img.league-avatar')).not.toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove logo' }));
+    expect(await screen.findByText(/shows its letter again/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PUT').at(-1)!.body).toEqual({ logo: null });
+    await waitFor(() => expect(container.querySelector('.league-avatar-letter')).not.toBeNull());
+  });
+
+  it('refuses a file that is not a picture without calling the server', async () => {
+    const calls = mockApi(admin, (c) => {
+      if (c.url === '/api/leagues/oakdale') return { body: { slug: 'oakdale', name: 'Oakdale', logoUrl: null } };
+      return undefined;
+    });
+    wrap(<LeagueLogoPanel />);
+    await screen.findByLabelText('Choose league logo');
+    const file = new File(['x'], 'notes.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('Choose league logo'), { target: { files: [file] } });
+    expect(await screen.findByText(/Pick a picture file/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
 });

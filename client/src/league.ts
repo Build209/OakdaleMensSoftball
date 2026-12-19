@@ -103,3 +103,40 @@ export function rememberLeague(slug: string): void {
     /* private mode or storage blocked: the finder just shows again next time */
   }
 }
+
+/** Sent after the commissioner changes the league logo, so the page header shows the new one. */
+export const LOGO_CHANGED_EVENT = 'league-logo-changed';
+
+/** The current league's public details, read straight from the league list (not through the league's own API). */
+export async function fetchLeaguePublic(slug: string): Promise<{ name: string; logoUrl: string | null } | null> {
+  try {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}`);
+    if (!res.ok) return null;
+    const body = (await res.json()) as { name?: unknown; logoUrl?: unknown } | null;
+    if (!body || typeof body.name !== 'string') return null;
+    return { name: body.name, logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null };
+  } catch {
+    return null;
+  }
+}
+
+/** The logo of the league the page is showing, or null (show the letter). Updates when the logo changes. */
+export function useLeagueLogoUrl(): string | null {
+  const slug = currentLeagueSlug() ?? DEFAULT_LEAGUE;
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      void fetchLeaguePublic(slug).then((league) => {
+        if (!cancelled) setLogoUrl(league?.logoUrl ?? null);
+      });
+    };
+    load();
+    window.addEventListener(LOGO_CHANGED_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(LOGO_CHANGED_EVENT, load);
+    };
+  }, [slug]);
+  return logoUrl;
+}

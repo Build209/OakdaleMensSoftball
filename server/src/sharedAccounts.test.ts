@@ -318,6 +318,7 @@ describe('League list and search', () => {
       description: 'Sunday co-ed slowpitch',
       lat: expect.any(Number), // Reno, NV is on the map
       lng: expect.any(Number),
+      logoUrl: null, // no logo uploaded: the app shows the first letter
     });
 
     const names = async (q: string) =>

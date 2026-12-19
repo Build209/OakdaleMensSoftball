@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, type Game, type ManagerAuthorization, type Notice, type Team } from './api';
 import { useAuth } from './auth';
+import { fileToLogoDataUrl } from './image';
+import LeagueAvatar from './LeagueAvatar';
+import { currentLeagueSlug, DEFAULT_LEAGUE, fetchLeaguePublic, LOGO_CHANGED_EVENT } from './league';
 
 const NOTICE_MAX = 500;
 
@@ -875,5 +878,88 @@ export function NoticeFeed() {
       {error && <p className="error">{error}</p>}
       {user.role === 'manager' && <NoticeComposer onSent={load} />}
     </section>
+  );
+}
+
+/** Optional league logo. Without one the league shows the first letter of its name. Commissioner only. */
+export function LeagueLogoPanel() {
+  const slug = currentLeagueSlug() ?? DEFAULT_LEAGUE;
+  const [name, setName] = useState('');
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  function load() {
+    void fetchLeaguePublic(slug).then((league) => {
+      if (!league) return;
+      setName(league.name);
+      setLogoUrl(league.logoUrl);
+    });
+  }
+  useEffect(load, [slug]);
+
+  async function save(logo: string | null) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.setLeagueLogo(logo);
+      setMessage(logo ? 'Logo saved.' : 'Logo removed. Your league shows its letter again.');
+      load();
+      window.dispatchEvent(new Event(LOGO_CHANGED_EVENT));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPick(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Pick a picture file (PNG, JPEG or WebP).');
+      return;
+    }
+    setError(null);
+    try {
+      await save(await fileToLogoDataUrl(file));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  return (
+    <div className="league-logo-panel">
+      <h3>League logo</h3>
+      <p className="theme-help">
+        Optional. Until you add one, your league shows the first letter of its name. A square picture works best.
+      </p>
+      <div className="league-logo-row">
+        <LeagueAvatar name={name || 'League'} logoUrl={logoUrl} size={64} />
+        <div className="league-logo-actions">
+          <label className="league-logo-pick">
+            <span className="link-btn">{logoUrl ? 'Change logo' : 'Upload logo'}</span>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="Choose league logo"
+              disabled={busy}
+              onChange={(e) => {
+                void onPick(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {logoUrl && (
+            <button type="button" className="link-btn danger" disabled={busy} onClick={() => void save(null)}>
+              Remove logo
+            </button>
+          )}
+        </div>
+      </div>
+      {message && <p className="message">{message}</p>}
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }

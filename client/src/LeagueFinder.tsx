@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { api, type LeagueSummary } from './api';
+import LeagueAvatar from './LeagueAvatar';
 import { leagueBrowsePath } from './league';
+import { formatMiles, sortNearest, type Position } from './nearMe';
 
 const WELCOME_MAX = 600;
 const LeagueMap = lazy(() => import('./LeagueMap'));
@@ -17,6 +19,11 @@ export default function LeagueFinder() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'map'>('list');
+  // Where the person is, kept only in this page. It is never sent to the server or saved.
+  const [me, setMe] = useState<Position | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
+  const canLocate = typeof navigator !== 'undefined' && Boolean(navigator.geolocation);
 
   useEffect(() => {
     api
@@ -56,6 +63,28 @@ export default function LeagueFinder() {
   // Opening a league is only browsing it. It becomes "yours" when you sign in or join there.
   function choose(league: LeagueSummary) {
     window.location.assign(leagueBrowsePath(league.slug));
+  }
+
+  // The phone asks for permission only now, when "Near me" is tapped.
+  function findNearMe() {
+    if (!canLocate) return;
+    setLocating(true);
+    setLocationNote(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocating(false);
+      },
+      (err) => {
+        setLocating(false);
+        setLocationNote(
+          err.code === 1
+            ? 'Location is turned off for this app. You can still search by city or state, or turn location on in your phone settings.'
+            : 'We could not find your location right now. You can still search by city or state.',
+        );
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
+    );
   }
 
   function onSubmit(e: FormEvent) {
@@ -146,19 +175,41 @@ export default function LeagueFinder() {
         </form>
         {failed && <p className="error">Could not search right now. Check your connection and try again.</p>}
         {results && results.length > 0 && (
-          <div className="league-finder-views" role="group" aria-label="How to show leagues">
-            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
-              List
-            </button>
-            <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
-              Map
-            </button>
+          <div className="league-finder-tools">
+            <div className="league-finder-views" role="group" aria-label="How to show leagues">
+              <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+                List
+              </button>
+              <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
+                Map
+              </button>
+            </div>
+            {canLocate && (
+              <button
+                type="button"
+                className="league-finder-near"
+                disabled={locating}
+                onClick={() => (me ? setMe(null) : findNearMe())}
+              >
+                {locating ? 'Finding you…' : me ? 'Show A to Z' : 'Near me'}
+              </button>
+            )}
           </div>
+        )}
+        {locationNote && (
+          <p className="muted-copy" role="status">
+            {locationNote}
+          </p>
+        )}
+        {me && (
+          <p className="muted-copy">
+            Nearest leagues first. Your location stays on this device; we do not send it or save it.
+          </p>
         )}
         {results && results.length > 0 && view === 'map' && (
           <>
             <Suspense fallback={<p className="muted-copy">Loading map…</p>}>
-              <LeagueMap leagues={results} onOpen={choose} />
+              <LeagueMap leagues={results} onOpen={choose} me={me} />
             </Suspense>
             {results.some((l) => typeof l.lat !== 'number') && (
               <p className="muted-copy">
@@ -169,16 +220,22 @@ export default function LeagueFinder() {
         )}
         {results && results.length > 0 && view === 'list' && (
           <ul className="league-finder-results">
-            {results.map((league) => (
-              <li key={league.slug}>
-                <button type="button" onClick={() => choose(league)}>
-                  {league.name}
-                  {(league.city || league.state) && (
-                    <small>{[league.city, league.state].filter(Boolean).join(', ')}</small>
-                  )}
-                </button>
-              </li>
-            ))}
+            {(me ? sortNearest(results, me) : results.map((league) => ({ league, miles: null }))).map(
+              ({ league, miles }) => (
+                <li key={league.slug}>
+                  <button type="button" onClick={() => choose(league)}>
+                    <LeagueAvatar name={league.name} logoUrl={league.logoUrl} size={36} />
+                    <span className="league-finder-result-text">
+                      {league.name}
+                      {(league.city || league.state) && (
+                        <small>{[league.city, league.state].filter(Boolean).join(', ')}</small>
+                      )}
+                    </span>
+                    {miles !== null && <span className="league-finder-miles">{formatMiles(miles)}</span>}
+                  </button>
+                </li>
+              ),
+            )}
           </ul>
         )}
         {results && results.length === 0 && !failed && (

@@ -53,6 +53,8 @@ export interface AppOptions {
   identities?: IdentityDirectory;
   /** Share one limiter across leagues so a password cannot be guessed once per league. */
   loginLimiter?: FailureLimiter;
+  /** Where this league's logo is kept (the platform provides it). Without it the logo route is off. */
+  setLogo?: (value: unknown) => void;
 }
 
 // Augment Express Request with the authenticated user.
@@ -570,6 +572,21 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
   api.put('/theme', requireAdmin, (req: Request, res: Response) => {
     try {
       res.json(store.setTheme(req.body));
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  // ---- League logo (optional; the commissioner sets it, everyone sees it through the league list) ----
+
+  api.put('/logo', requireAdmin, (req: Request, res: Response) => {
+    if (!options.setLogo) {
+      res.status(404).json({ error: 'Logos are not available here' });
+      return;
+    }
+    try {
+      options.setLogo((req.body as { logo?: unknown } | undefined)?.logo);
+      res.json({ ok: true });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }

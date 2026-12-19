@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { createPortal } from 'react-dom';
 import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
-import { LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
+import { LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
+import LeagueAvatar from './LeagueAvatar';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
-import { currentAppPath, currentLeagueSlug, useLeagueBrand, withLeaguePrefix } from './league';
+import { currentAppPath, currentLeagueSlug, useLeagueBrand, useLeagueLogoUrl, withLeaguePrefix } from './league';
 
 type Tab = 'home' | 'standings' | 'schedule' | 'teams' | 'admin';
 
@@ -137,6 +138,7 @@ export default function App() {
   const { route, navigate } = useRoute();
   const brand = useLeagueBrand();
   const leagueName = brand.isDefault ? 'Oakdale Mens Softball League' : brand.name ?? '';
+  const leagueLogoUrl = useLeagueLogoUrl();
   const tab = route.tab;
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -212,7 +214,7 @@ export default function App() {
       )}
       <header className="app-bar">
         <div className="app-bar-inner">
-          <img className="app-logo" src="/app-icon.svg" alt="" width="28" height="28" />
+          <LeagueAvatar name={leagueName || 'League'} logoUrl={leagueLogoUrl} size={32} />
           <div className="app-bar-text">
             <span className="app-bar-title">{leagueName}</span>
             <span className="app-bar-kicker">Softball</span>
@@ -4556,6 +4558,8 @@ function Admin() {
           </ul>
         )}
       </div>
+
+      <LeagueLogoPanel />
 
       <ColorSchemeAdmin
         onError={setError}

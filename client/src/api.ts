@@ -483,6 +483,8 @@ export interface LeagueSummary {
   /** City-level map position; null when the city is not recognized. */
   lat?: number | null;
   lng?: number | null;
+  /** The league's logo picture, or null/missing when it has none (the app then shows the first letter). */
+  logoUrl?: string | null;
 }
 
 export interface CreateLeagueInput {
@@ -502,6 +504,9 @@ export const api = {
   updateWelcome: (text: string) =>
     request<{ welcome: string }>('/api/platform/welcome', { method: 'PUT', body: JSON.stringify({ text }) }),
   searchLeagues: (q: string) => request<LeagueSummary[]>(`/api/leagues?q=${encodeURIComponent(q)}`),
+  /** Commissioner: set the league logo (a small picture as a data URL), or pass null to go back to the letter. */
+  setLeagueLogo: (logo: string | null) =>
+    request<{ ok: boolean }>('/api/logo', { method: 'PUT', body: JSON.stringify({ logo }) }),
   getLeague: (slug: string) => request<LeagueSummary>(`/api/leagues/${encodeURIComponent(slug)}`),
   createLeague: (input: CreateLeagueInput) =>
     request<LeagueSummary>('/api/leagues', { method: 'POST', body: JSON.stringify(input) }),

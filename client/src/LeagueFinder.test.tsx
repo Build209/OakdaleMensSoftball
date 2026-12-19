@@ -97,6 +97,117 @@ describe('LeagueFinder map view', () => {
   });
 });
 
+describe('LeagueFinder logos', () => {
+  it('shows a league logo when it has one and its first letter when it does not', async () => {
+    mockFetch((url) => {
+      if (url.includes('/api/platform')) return { body: { signupOpen: false, welcome: 'Hi', owner: false } };
+      return {
+        body: [
+          { slug: 'oakdale', name: "Oakdale Men's Softball", city: 'Oakdale', state: 'CA', logoUrl: null },
+          { slug: 'logo', name: 'Zed League', city: 'Modesto', state: 'CA', logoUrl: '/api/leagues/logo/logo?v=1' },
+        ],
+      };
+    });
+    const { container } = render(
+      <AuthProvider>
+        <LeagueFinder />
+      </AuthProvider>,
+    );
+    await screen.findByRole('button', { name: /Oakdale Men's Softball/ });
+    const oakdale = screen.getByRole('button', { name: /Oakdale Men's Softball/ });
+    expect(oakdale.querySelector('.league-avatar-letter')?.textContent).toBe('O');
+    expect(oakdale.querySelector('img')).toBeNull();
+    const zed = screen.getByRole('button', { name: /Zed League/ });
+    expect(zed.querySelector('img')?.getAttribute('src')).toBe('/api/leagues/logo/logo?v=1');
+    expect(container.querySelectorAll('.league-avatar')).toHaveLength(2);
+  });
+});
+
+describe('LeagueFinder near me', () => {
+  const leagues = [
+    { slug: 'la', name: 'A Far League', city: 'Los Angeles', state: 'CA', lat: 34.05, lng: -118.24 },
+    { slug: 'oakdale', name: "Oakdale Men's Softball", city: 'Oakdale', state: 'CA', lat: 37.77, lng: -120.85 },
+    { slug: 'unplaced', name: 'Unplaced League', city: 'Zzyzxville', state: 'CA', lat: null, lng: null },
+  ];
+  const names = () =>
+    screen
+      .getAllByRole('button')
+      .filter((b) => b.closest('.league-finder-results'))
+      .map((b) => b.querySelector('.league-finder-result-text')?.firstChild?.textContent);
+
+  function renderFinder() {
+    mockFetch((url) => {
+      if (url.includes('/api/platform')) return { body: { signupOpen: false, welcome: 'Hi', owner: false } };
+      return { body: leagues };
+    });
+    render(
+      <AuthProvider>
+        <LeagueFinder />
+      </AuthProvider>,
+    );
+  }
+
+  afterEach(() => {
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: undefined });
+  });
+
+  it('has no Near me button on a device without location', async () => {
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: undefined });
+    renderFinder();
+    await screen.findByRole('button', { name: /Oakdale Men's Softball/ });
+    expect(screen.queryByRole('button', { name: 'Near me' })).toBeNull();
+  });
+
+  it('asks for location only when Near me is tapped, then lists the nearest league first', async () => {
+    const getCurrentPosition = vi.fn((ok: PositionCallback) =>
+      ok({ coords: { latitude: 37.64, longitude: -120.99 } } as GeolocationPosition),
+    );
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+    renderFinder();
+    await screen.findByRole('button', { name: /Oakdale Men's Softball/ });
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    expect(names()).toEqual(['A Far League', "Oakdale Men's Softball", 'Unplaced League']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Near me' }));
+    await screen.findByRole('button', { name: 'Show A to Z' });
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(names()).toEqual(["Oakdale Men's Softball", 'A Far League', 'Unplaced League']);
+    expect(screen.getByText(/stays on this device/)).toBeInTheDocument();
+    // Both placed leagues show a distance; the one we could not place does not.
+    expect(screen.getAllByText(/mi$/, { selector: '.league-finder-miles' })).toHaveLength(2);
+    expect(screen.getAllByText(/mi$/, { selector: '.league-finder-miles' })[0].textContent).toMatch(/^1[12] mi$/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show A to Z' }));
+    expect(names()).toEqual(['A Far League', "Oakdale Men's Softball", 'Unplaced League']);
+  });
+
+  it('explains what to do when location is refused, and the list still works', async () => {
+    const getCurrentPosition = vi.fn((_ok: PositionCallback, fail: PositionErrorCallback) =>
+      fail({ code: 1, message: 'denied' } as GeolocationPositionError),
+    );
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+    renderFinder();
+    await screen.findByRole('button', { name: /Oakdale Men's Softball/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Near me' }));
+    expect(await screen.findByText(/Location is turned off/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Near me' })).toBeEnabled();
+    expect(names()).toEqual(['A Far League', "Oakdale Men's Softball", 'Unplaced League']);
+  });
+
+  it('gives the map the person\'s position', async () => {
+    const getCurrentPosition = vi.fn((ok: PositionCallback) =>
+      ok({ coords: { latitude: 37.64, longitude: -120.99 } } as GeolocationPosition),
+    );
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+    renderFinder();
+    await screen.findByRole('button', { name: /Oakdale Men's Softball/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Near me' }));
+    await screen.findByRole('button', { name: 'Show A to Z' });
+    expect(await screen.findByRole('region', { name: 'Map of leagues' })).toBeInTheDocument();
+  });
+});
+
 describe('LeagueFinder', () => {
   it('shows the full list straight away, then narrows it when searching', async () => {
     const asked: string[] = [];
@@ -115,7 +226,11 @@ describe('LeagueFinder', () => {
     render(<LeagueFinder />);
     expect(screen.getByLabelText(/Search leagues/i)).toBeInTheDocument();
     const buttons = (await screen.findAllByRole('button')).filter((b) => !['List', 'Map'].includes(b.textContent ?? ''));
-    expect(buttons.map((b) => b.textContent)).toEqual(['Alpha League', 'Friday Night Slowpitch']);
+    // The round letter badge is decorative; the name is the first text after it.
+    expect(buttons.map((b) => b.querySelector('.league-finder-result-text')?.firstChild?.textContent)).toEqual([
+      'Alpha League',
+      'Friday Night Slowpitch',
+    ]);
     fireEvent.change(screen.getByLabelText(/Search leagues/i), {
       target: { value: 'fri' },
     });

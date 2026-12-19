@@ -28,6 +28,30 @@ export interface LeagueInfo {
   /** City-level map position, worked out from city and state. Null when the city is not recognized. */
   lat: number | null;
   lng: number | null;
+  /** True when the league uploaded a logo. Without one the app shows the first letter of the name. */
+  hasLogo: boolean;
+  /** Changes whenever the logo does, so browsers fetch the new picture. */
+  logoVersion: string | null;
+}
+
+/** Every column except the logo picture itself, which is large and read on its own. */
+const LEAGUE_COLUMNS =
+  'slug, name, ownerEmail, createdAt, city, state, description, lat, lng, (logo IS NOT NULL) AS hasLogo, logoUpdatedAt AS logoVersion';
+
+type LeagueRow = Omit<LeagueInfo, 'hasLogo'> & { hasLogo: number };
+const toInfo = (row: LeagueRow): LeagueInfo => ({ ...row, hasLogo: Boolean(row.hasLogo) });
+
+/** Pictures a league may use as its logo. Never SVG: an SVG opened on its own page can run scripts. */
+const LOGO_PATTERN = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+export const MAX_LOGO_CHARS = 300_000;
+
+/** A valid logo data URL, or null to clear it. */
+export function normalizeLogo(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'string') throw new LeagueError('The logo must be a PNG, JPEG, WebP or GIF picture');
+  if (value.length > MAX_LOGO_CHARS) throw new LeagueError('That logo picture is too large. Try a smaller one.');
+  if (!LOGO_PATTERN.test(value)) throw new LeagueError('The logo must be a PNG, JPEG, WebP or GIF picture');
+  return value;
 }
 
 export interface CreateLeagueInput {
@@ -109,6 +133,9 @@ export class LeagueRegistry {
     for (const col of ['lat', 'lng']) {
       if (!columns.includes(col)) this.dir.exec(`ALTER TABLE leagues ADD COLUMN ${col} REAL`);
     }
+    for (const col of ['logo', 'logoUpdatedAt']) {
+      if (!columns.includes(col)) this.dir.exec(`ALTER TABLE leagues ADD COLUMN ${col} TEXT`);
+    }
     this.dir
       .prepare('INSERT OR IGNORE INTO leagues (slug, name, ownerEmail, createdAt) VALUES (?, ?, NULL, ?)')
       .run(DEFAULT_LEAGUE_SLUG, opts.defaultName ?? "Oakdale Men's Softball", new Date().toISOString());
@@ -148,7 +175,8 @@ export class LeagueRegistry {
   }
 
   list(): LeagueInfo[] {
-    return this.dir.prepare('SELECT * FROM leagues ORDER BY createdAt, slug').all() as LeagueInfo[];
+    const rows = this.dir.prepare(`SELECT ${LEAGUE_COLUMNS} FROM leagues ORDER BY createdAt, slug`).all() as LeagueRow[];
+    return rows.map(toInfo);
   }
 
   /**
@@ -171,7 +199,22 @@ export class LeagueRegistry {
   }
 
   get(slug: string): LeagueInfo | undefined {
-    return this.dir.prepare('SELECT * FROM leagues WHERE slug = ?').get(slug) as LeagueInfo | undefined;
+    const row = this.dir.prepare(`SELECT ${LEAGUE_COLUMNS} FROM leagues WHERE slug = ?`).get(slug) as LeagueRow | undefined;
+    return row ? toInfo(row) : undefined;
+  }
+
+  /** The league's logo picture (a data URL), or null when it has none. */
+  getLogo(slug: string): string | null {
+    const row = this.dir.prepare('SELECT logo FROM leagues WHERE slug = ?').get(slug) as { logo: string | null } | undefined;
+    return row?.logo ?? null;
+  }
+
+  /** Save a new logo, or pass null to go back to the letter. */
+  setLogo(slug: string, value: unknown): void {
+    const logo = normalizeLogo(value);
+    this.dir
+      .prepare('UPDATE leagues SET logo = ?, logoUpdatedAt = ? WHERE slug = ?')
+      .run(logo, logo ? new Date().toISOString() : null, slug);
   }
 
   private leagueDir(slug: string): string {

@@ -48,7 +48,10 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     identities: registry.identities,
     loginLimiter,
   };
-  const defaultApp = createApp(defaultStore, shared);
+  const defaultApp = createApp(defaultStore, {
+    ...shared,
+    setLogo: (value) => registry.setLogo(DEFAULT_LEAGUE_SLUG, value),
+  });
 
   const appFor = (slug: string): Express | undefined => {
     const entry = registry.entry(slug);
@@ -66,6 +69,7 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
         notifyEmail: '',
         adminEmail: info?.ownerEmail ?? '',
         publicAppUrl: `${(options.publicAppUrl ?? publicAppUrlFrom()).replace(/\/+$/, '')}/l/${slug}`,
+        setLogo: (value) => registry.setLogo(slug, value),
       });
       entry.app = app;
     }
@@ -119,7 +123,17 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
 
   // The public league list, A to Z, narrowed by ?q= (name, address, city, state, description).
   // Public details only, never emails. Capped so one request cannot grow without bound.
-  const publicLeague = (l: { slug: string; name: string; city: string | null; state: string | null; description: string | null; lat?: number | null; lng?: number | null }) => ({
+  const publicLeague = (l: {
+    slug: string;
+    name: string;
+    city: string | null;
+    state: string | null;
+    description: string | null;
+    lat?: number | null;
+    lng?: number | null;
+    hasLogo?: boolean;
+    logoVersion?: string | null;
+  }) => ({
     slug: l.slug,
     name: l.name,
     city: l.city,
@@ -127,10 +141,30 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     description: l.description,
     lat: l.lat ?? null,
     lng: l.lng ?? null,
+    // The picture is served separately so the league list stays small. Null means "show the letter".
+    logoUrl: l.hasLogo ? `/api/leagues/${l.slug}/logo?v=${encodeURIComponent(l.logoVersion ?? '')}` : null,
   });
   outer.get('/api/leagues', (req: Request, res: Response) => {
     const q = String(req.query.q ?? '').trim().slice(0, 80);
     res.json(registry.search(q).map(publicLeague));
+  });
+
+  // A league's logo as a picture. Only PNG, JPEG, WebP and GIF are ever stored, and the response is
+  // locked down so it can never be treated as a page.
+  outer.get('/api/leagues/:slug/logo', (req: Request, res: Response) => {
+    const logo = registry.getLogo(String(req.params.slug));
+    const match = logo ? /^data:(image\/[a-z]+);base64,(.+)$/.exec(logo) : null;
+    if (!match) {
+      res.status(404).json({ error: 'No logo' });
+      return;
+    }
+    res.set({
+      'Content-Type': match[1],
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'public, max-age=86400',
+    });
+    res.send(Buffer.from(match[2], 'base64'));
   });
 
   outer.get('/api/leagues/:slug', (req: Request, res: Response) => {

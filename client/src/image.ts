@@ -83,3 +83,28 @@ export async function fileToBannerDataUrl(file: File, maxWidth = MAX_BANNER_WIDT
   }
   return dataUrl;
 }
+
+/** Edge length of a league logo (pixels). Small keeps the league list fast. */
+export const MAX_LOGO_EDGE = 192;
+
+/**
+ * Resize a picked image to a square league logo: center-cropped, on a white background so a
+ * transparent PNG does not turn black. Returns a JPEG data URL.
+ */
+export async function fileToLogoDataUrl(file: File, edge = MAX_LOGO_EDGE): Promise<string> {
+  const src = await readFileAsDataUrl(file);
+  const img = await loadImage(src);
+  const sourceSize = Math.min(img.width, img.height) || edge;
+  const sx = Math.max(0, (img.width - sourceSize) / 2);
+  const sy = Math.max(0, (img.height - sourceSize) / 2);
+  const dest = Math.min(edge, sourceSize) || edge;
+  const canvas = document.createElement('canvas');
+  canvas.width = dest;
+  canvas.height = dest;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not resize image');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, dest, dest);
+  ctx.drawImage(img, sx, sy, sourceSize, sourceSize, 0, 0, dest, dest);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
