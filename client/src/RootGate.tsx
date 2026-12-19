@@ -5,7 +5,7 @@ import { DEFAULT_LEAGUE, lastLeague, leagueHomePath, rememberLeague } from './le
 /**
  * Decides what the front page ("/") shows. Someone who has used a league before, or who is
  * already signed in to Oakdale, goes straight to it. Everyone else gets the league finder.
- * "/?find=1" always shows the finder (the Switch league link).
+ * "/?find=1" always shows the finder (the Switch league link); "/?open=1" always shows Oakdale.
  */
 export default function RootGate({ children }: { children: ReactNode }) {
   const [view, setView] = useState<'checking' | 'finder' | 'app'>('checking');
@@ -13,6 +13,11 @@ export default function RootGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('find')) {
       setView('finder');
+      return;
+    }
+    // "/?open=1" is someone browsing Oakdale from the finder; show it whatever league is theirs.
+    if (new URLSearchParams(window.location.search).has('open')) {
+      setView('app');
       return;
     }
     const last = lastLeague();

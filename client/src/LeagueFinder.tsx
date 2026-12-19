@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type LeagueSummary } from './api';
-import { leagueHomePath, rememberLeague } from './league';
+import { leagueBrowsePath } from './league';
 
 /** The front page for someone with no league yet: search, pick, and only then see league pages. */
 export default function LeagueFinder() {
@@ -41,9 +41,9 @@ export default function LeagueFinder() {
     };
   }, [term]);
 
+  // Opening a league is only browsing it. It becomes "yours" when you sign in or join there.
   function choose(league: LeagueSummary) {
-    rememberLeague(league.slug);
-    window.location.assign(leagueHomePath(league.slug));
+    window.location.assign(leagueBrowsePath(league.slug));
   }
 
   function onSubmit(e: FormEvent) {

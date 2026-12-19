@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LeagueFinder from './LeagueFinder';
 import RootGate from './RootGate';
-import { lastLeague, leagueHomePath, rememberLeague } from './league';
+import { AuthProvider } from './auth';
+import { lastLeague, leagueBrowsePath, leagueHomePath, rememberLeague } from './league';
 
 function mockFetch(handler: (url: string) => { status?: number; body: unknown } | 'fail') {
   vi.stubGlobal(
@@ -34,6 +35,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('league memory', () => {
+  it('browses Oakdale through a marker and other leagues by their own address', () => {
+    expect(leagueBrowsePath('oakdale')).toBe('/?open=1');
+    expect(leagueBrowsePath('friday-night')).toBe('/l/friday-night');
+  });
+
   it('sends Oakdale to the root and every other league under /l/', () => {
     expect(leagueHomePath('oakdale')).toBe('/');
     expect(leagueHomePath('friday-night')).toBe('/l/friday-night');
@@ -74,7 +80,7 @@ describe('LeagueFinder', () => {
     expect(asked).toContain('/api/leagues?q=fri');
   });
 
-  it('finds a league, remembers the choice and opens it', async () => {
+  it('opens a league for browsing without making it the device league', async () => {
     mockFetch((url) => {
       if (url === '/api/platform') return { body: { signupOpen: false } };
       if (url.startsWith('/api/leagues?q='))
@@ -88,7 +94,7 @@ describe('LeagueFinder', () => {
       target: { value: 'friday' },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Friday Night Slowpitch' }));
-    expect(lastLeague()).toBe('friday-night');
+    expect(lastLeague()).toBeNull();
     expect(assign).toHaveBeenCalledWith('/l/friday-night');
   });
 
@@ -145,9 +151,32 @@ describe('RootGate', () => {
     expect(await screen.findByRole('heading', { name: /Find your league/i })).toBeInTheDocument();
   });
 
+  it('shows Oakdale when it is opened from the finder, even if another league is the device league', async () => {
+    rememberLeague('friday-night');
+    setLocation('?open=1');
+    mockFetch(() => 'fail');
+    render(<RootGate>{app}</RootGate>);
+    expect(await screen.findByText('league app')).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it('keeps the app when offline with nothing remembered', async () => {
     mockFetch(() => 'fail');
     render(<RootGate>{app}</RootGate>);
     expect(await screen.findByText('league app')).toBeInTheDocument();
+  });
+});
+
+describe('which league is "mine"', () => {
+  it('is set by being signed in to it, not by looking at it', async () => {
+    mockFetch(() => ({ body: { user: null } }));
+    const { unmount } = render(<AuthProvider>x</AuthProvider>);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(lastLeague()).toBeNull();
+    unmount();
+
+    mockFetch(() => ({ body: { user: { id: 'u1', name: 'Pat', email: 'pat@example.com', role: 'player' } } }));
+    render(<AuthProvider>x</AuthProvider>);
+    await waitFor(() => expect(lastLeague()).toBe('oakdale'));
   });
 });

@@ -81,6 +81,11 @@ export function leagueHomePath(slug: string): string {
   return slug === DEFAULT_LEAGUE ? '/' : `/l/${slug}`;
 }
 
+/** Where the finder sends someone browsing a league. Oakdale needs a marker so the front page does not send them back to their own league. */
+export function leagueBrowsePath(slug: string): string {
+  return slug === DEFAULT_LEAGUE ? '/?open=1' : leagueHomePath(slug);
+}
+
 /** The league this device last used, so the front page can skip the finder. */
 export function lastLeague(): string | null {
   try {

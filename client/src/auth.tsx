@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, type User } from './api';
+import { DEFAULT_LEAGUE, currentLeagueSlug, rememberLeague } from './league';
 
 interface AuthState {
   user: User | null;
@@ -24,6 +25,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
     }
   }
+
+  // Signing in (or already being signed in) is what makes a league "yours" on this device.
+  // Browsing a league does not.
+  useEffect(() => {
+    if (user) rememberLeague(currentLeagueSlug() ?? DEFAULT_LEAGUE);
+  }, [user]);
 
   useEffect(() => {
     refresh().finally(() => setLoading(false));
