@@ -1,6 +1,4 @@
-import cities from './usCities.json';
-
-const BY_STATE = cities as unknown as Record<string, Record<string, [number, number]>>;
+import { US_CITIES as BY_STATE } from './usCities.js';
 
 /** Same simplification the city list was built with: "St. Mary's" and "Saint Marys" match. */
 function normalize(name: string): string {
