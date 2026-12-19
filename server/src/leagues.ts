@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { LeagueStore } from './store.js';
 import { isDeliverableEmail } from './mailer.js';
+import { IdentityDirectory, linkExistingAccounts } from './identities.js';
 
 /** The original league. It keeps using the existing database file, so nothing moves. */
 export const DEFAULT_LEAGUE_SLUG = 'oakdale';
@@ -70,6 +71,8 @@ interface Entry {
  */
 export class LeagueRegistry {
   private readonly dir: Database.Database;
+  /** The shared login: one email and password for every league. */
+  readonly identities: IdentityDirectory;
   private readonly open = new Map<string, Entry>();
 
   constructor(
@@ -90,7 +93,14 @@ export class LeagueRegistry {
     this.dir
       .prepare('INSERT OR IGNORE INTO leagues (slug, name, ownerEmail, createdAt) VALUES (?, ?, NULL, ?)')
       .run(DEFAULT_LEAGUE_SLUG, opts.defaultName ?? "Oakdale Men's Softball", new Date().toISOString());
+    this.identities = new IdentityDirectory(this.dir);
+    linkExistingAccounts(defaultStore, this.identities);
     this.open.set(DEFAULT_LEAGUE_SLUG, { store: defaultStore, inFlight: 0, lastUsed: Date.now() });
+  }
+
+  /** The directory database (league list and shared logins) as something that can be backed up. */
+  get directorySource(): { isFileBacked: boolean; backupTo(dest: string): Promise<void> } {
+    return { isFileBacked: true, backupTo: async (dest) => void (await this.dir.backup(dest)) };
   }
 
   list(): LeagueInfo[] {
@@ -116,6 +126,7 @@ export class LeagueRegistry {
     if (!info) return undefined;
     this.evictIdle();
     const entry: Entry = { store: new LeagueStore(this.leagueDir(slug)), inFlight: 0, lastUsed: Date.now() };
+    linkExistingAccounts(entry.store, this.identities);
     this.open.set(slug, entry);
     return entry;
   }
@@ -150,6 +161,11 @@ export class LeagueRegistry {
     if (!isDeliverableEmail(email)) throw new LeagueError('Enter a real email address for the commissioner');
     if (input.adminPassword.length < 8) throw new LeagueError('Password must be at least 8 characters');
     const adminName = input.adminName.trim() || 'League Commissioner';
+    // Someone who already has a login uses it, so a league can never be created over another person's email.
+    const existing = this.identities.find(email);
+    if (existing && !this.identities.verify(email, input.adminPassword)) {
+      throw new LeagueError('That email already has an account. Use its password to start a league.', 403);
+    }
 
     const createdAt = new Date().toISOString();
     // Claim the web address first; the primary key makes this safe against races.
@@ -163,7 +179,13 @@ export class LeagueRegistry {
     try {
       this.evictIdle();
       const store = new LeagueStore(this.leagueDir(slug), { blankLeagueName: name });
-      store.ensureAdmin(email, adminName, input.adminPassword);
+      if (existing) {
+        store.registerUser({ email, name: adminName, passwordHash: existing.passwordHash });
+        store.ensureAdmin(email, adminName, input.adminPassword);
+      } else {
+        store.ensureAdmin(email, adminName, input.adminPassword);
+        linkExistingAccounts(store, this.identities);
+      }
       this.open.set(slug, { store, inFlight: 0, lastUsed: Date.now() });
     } catch (err) {
       this.dir.prepare('DELETE FROM leagues WHERE slug = ?').run(slug);

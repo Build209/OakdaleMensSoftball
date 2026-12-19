@@ -3,7 +3,11 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import type { LeagueRegistry } from './leagues.js';
 import { DEFAULT_LEAGUE_SLUG } from './leagues.js';
-import type { LeagueStore } from './store.js';
+/** Anything that can write a consistent copy of itself (a league store or the directory database). */
+export interface BackupSource {
+  isFileBacked: boolean;
+  backupTo(destPath: string): Promise<void>;
+}
 
 const BACKUP_PATTERN = /^league-\d{8}-\d{6}\.db$/;
 
@@ -42,7 +46,7 @@ export function newestBackupAgeMs(dir: string, now = new Date()): number {
  * The copy is written under a temp name and only renamed into place after
  * SQLite's integrity check passes, so a half-written file is never kept.
  */
-export async function runBackup(store: LeagueStore, opts: BackupOptions): Promise<string> {
+export async function runBackup(store: BackupSource, opts: BackupOptions): Promise<string> {
   if (!store.isFileBacked) throw new Error('Cannot back up an in-memory database');
   mkdirSync(opts.dir, { recursive: true });
   for (const f of readdirSync(opts.dir)) {
@@ -83,7 +87,7 @@ export async function runBackup(store: LeagueStore, opts: BackupOptions): Promis
  * re-check every hour. Failures are logged and never crash the server.
  */
 export function startBackupSchedule(
-  store: LeagueStore,
+  store: BackupSource,
   opts: { dir: string; keep: number; maxAgeHours?: number; log?: (msg: string) => void },
 ): NodeJS.Timeout {
   const maxAgeMs = (opts.maxAgeHours ?? 24) * 3600_000;
@@ -121,6 +125,16 @@ export function startLeagueBackups(
     if (running) return;
     running = true;
     try {
+      // The shared logins live in the directory database, so it is backed up too.
+      const directoryDir = join(opts.rootDir, '_directory');
+      if (newestBackupAgeMs(directoryDir) >= maxAgeMs) {
+        try {
+          const file = await runBackup(registry.directorySource, { dir: directoryDir, keep: opts.keep });
+          console.log(`[oakdale-softball] Backup written: ${file}`);
+        } catch (err) {
+          console.error('[oakdale-softball] Backup FAILED for the directory:', err instanceof Error ? err.message : err);
+        }
+      }
       for (const league of registry.list()) {
         const dir = league.slug === DEFAULT_LEAGUE_SLUG ? opts.rootDir : join(opts.rootDir, league.slug);
         if (newestBackupAgeMs(dir) < maxAgeMs) continue;

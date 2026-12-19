@@ -21,6 +21,7 @@ import {
   type ScoreStat,
 } from './gameScoring.js';
 import { FailureLimiter } from './rateLimit.js';
+import type { IdentityDirectory } from './identities.js';
 import { queuePlayerStatsSheetSync, registerPlayerStatsSheetRoutes } from './playerStatsSheetApi.js';
 import {
   collectNotifyEmails,
@@ -48,6 +49,10 @@ export interface AppOptions {
   cookieName?: string;
   /** Set for leagues other than Oakdale so their emails use the league's own name. */
   leagueName?: string;
+  /** Shared logins across leagues. Without it the league keeps its own passwords, as before. */
+  identities?: IdentityDirectory;
+  /** Share one limiter across leagues so a password cannot be guessed once per league. */
+  loginLimiter?: FailureLimiter;
 }
 
 // Augment Express Request with the authenticated user.
@@ -73,10 +78,13 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       adminUsers: store.listUsers(),
     });
 
-  const loginLimiter = new FailureLimiter({
-    maxFailures: options.loginMaxFailures ?? 8,
-    windowMs: options.loginWindowMs ?? 15 * 60 * 1000,
-  });
+  const loginLimiter =
+    options.loginLimiter ??
+    new FailureLimiter({
+      maxFailures: options.loginMaxFailures ?? 8,
+      windowMs: options.loginWindowMs ?? 15 * 60 * 1000,
+    });
+  const identities = options.identities;
 
   const app = express();
   // Behind Fly/Render/Cloudflare the real client IP is in X-Forwarded-For.
@@ -191,7 +199,40 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
   api.post('/auth/register', async (req: Request, res: Response) => {
     try {
       const { email, name, password } = req.body ?? {};
-      const user = store.registerUser({ email, name, password });
+      const limitKey = `${req.ip}|${String(email ?? '').trim().toLowerCase()}`;
+      const existing = identities?.find(String(email ?? ''));
+      let user: PublicUser;
+      if (identities && existing) {
+        // This email already has a login on the platform. Joining another league
+        // proves it with that login's password (which is limited like a sign-in).
+        const wait = loginLimiter.retryAfterSeconds(limitKey);
+        if (wait > 0) {
+          res.setHeader('Retry-After', String(wait));
+          res.status(429).json({ error: 'Too many failed sign-in attempts. Try again in a few minutes.' });
+          return;
+        }
+        if (store.getUserByEmail(existing.email)) {
+          res.status(400).json({ error: 'An account with that email already exists' });
+          return;
+        }
+        if (!identities.verify(existing.email, String(password ?? ''))) {
+          loginLimiter.recordFailure(limitKey);
+          res.status(400).json({
+            error: 'That email already has an account. Use the same password to join this league.',
+          });
+          return;
+        }
+        loginLimiter.reset(limitKey);
+        user = store.registerUser({
+          email,
+          name: typeof name === 'string' && name.trim() ? name : existing.name,
+          passwordHash: existing.passwordHash,
+        });
+      } else {
+        user = store.registerUser({ email, name, password });
+        const hash = store.getPasswordHash(user.email);
+        if (identities && hash) identities.ensure(user.email, user.name, hash);
+      }
       try {
         await sendSignupNotifications({
           mailer,
@@ -219,7 +260,27 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       res.status(429).json({ error: 'Too many failed sign-in attempts. Try again in a few minutes.' });
       return;
     }
-    const user = store.authenticate(email, password);
+    const shared = identities?.find(String(email ?? ''));
+    let user: PublicUser | null = null;
+    if (identities && shared) {
+      // The shared login is the source of truth for the password.
+      if (identities.verify(shared.email, String(password ?? ''))) {
+        if (!store.getUserByEmail(shared.email)) {
+          loginLimiter.reset(limitKey);
+          res.status(403).json({
+            error: 'You do not have an account in this league yet. Choose Create account and use the same email and password to join.',
+            needsJoin: true,
+          });
+          return;
+        }
+        store.setPasswordHashByEmail(shared.email, shared.passwordHash);
+        user = store.authenticate(email, password);
+      }
+    } else {
+      user = store.authenticate(email, password);
+      const hash = user ? store.getPasswordHash(user.email) : undefined;
+      if (identities && user && hash) identities.ensure(user.email, user.name, hash);
+    }
     if (!user) {
       loginLimiter.recordFailure(limitKey);
       res.status(401).json({ error: 'Invalid email or password' });

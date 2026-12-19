@@ -2344,12 +2344,47 @@ export class LeagueStore {
     return row ? userFromRow(row) : undefined;
   }
 
-  registerUser(input: { email: string; name: string; password: string; role?: Role; teamId?: string | null }): PublicUser {
+  /** Email, name and password hash of every account (used to link accounts across leagues). */
+  listCredentials(): { email: string; name: string; passwordHash: string }[] {
+    return this.db.prepare('SELECT email, name, passwordHash FROM users').all() as {
+      email: string;
+      name: string;
+      passwordHash: string;
+    }[];
+  }
+
+  /** The stored password hash for an email, if the account exists. */
+  getPasswordHash(email: string): string | undefined {
+    return this.getUserByEmail(email)?.passwordHash;
+  }
+
+  /** Make this league's copy of a password match the shared login. Returns false if there is no such account. */
+  setPasswordHashByEmail(email: string, passwordHash: string): boolean {
+    const user = this.getUserByEmail(email);
+    if (!user) return false;
+    if (user.passwordHash === passwordHash) return true;
+    user.passwordHash = passwordHash;
+    this.updateUserRow(user);
+    return true;
+  }
+
+  /**
+   * `passwordHash` is for adding someone who already has a shared login: their
+   * existing hash is kept and `password` is not needed.
+   */
+  registerUser(input: {
+    email: string;
+    name: string;
+    password?: string;
+    passwordHash?: string;
+    role?: Role;
+    teamId?: string | null;
+  }): PublicUser {
     const email = (input.email ?? '').trim().toLowerCase();
     const name = (input.name ?? '').trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('A valid email is required');
     if (!name) throw new Error('Name is required');
-    if (!input.password || input.password.length < 8) {
+    if (!input.passwordHash && (!input.password || input.password.length < 8)) {
       throw new Error('Password must be at least 8 characters');
     }
     if (this.getUserByEmail(email)) throw new Error('An account with that email already exists');
@@ -2361,7 +2396,7 @@ export class LeagueStore {
       role: input.role ?? 'player',
       teamId: input.role === 'manager' ? input.teamId ?? null : null,
       onRoster: true,
-      passwordHash: hashPassword(input.password),
+      passwordHash: input.passwordHash ?? hashPassword(input.password as string),
       createdAt: new Date().toISOString(),
       sharePhone: false,
       waiverStatus: 'none',

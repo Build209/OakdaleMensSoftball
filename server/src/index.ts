@@ -40,7 +40,9 @@ const admin = store.ensureAdmin(adminEmail, adminName, adminPassword);
 console.log(`[oakdale-softball] Admin account: ${admin.email}`);
 // An admin account created earlier with the public default keeps that password
 // even after ADMIN_PASSWORD is set, so replace it with the configured one.
+let adminPasswordChanged = false;
 if (isProduction && store.replacePasswordIfMatches(adminEmail, 'changeme-admin', adminPassword)) {
+  adminPasswordChanged = true;
   console.warn('[oakdale-softball] Admin account still used the public default password; replaced it with ADMIN_PASSWORD.');
 }
 
@@ -48,6 +50,7 @@ if (isProduction && store.replacePasswordIfMatches(adminEmail, 'changeme-admin',
 // together with a new ADMIN_PASSWORD, deploy once, then remove the flag.
 if (process.env.RESET_ADMIN_PASSWORD === 'true') {
   store.setPasswordByEmail(adminEmail, adminPassword);
+  adminPasswordChanged = true;
   console.warn(
     `[oakdale-softball] RESET_ADMIN_PASSWORD is on: ${adminEmail} now uses ADMIN_PASSWORD. Remove RESET_ADMIN_PASSWORD so it does not reset on every restart.`,
   );
@@ -101,6 +104,11 @@ if (!sessionSecret) {
 }
 
 const registry = new LeagueRegistry(dataDir, store);
+// A reset or replaced admin password has to reach the shared login too, or it would keep the old one.
+if (adminPasswordChanged) {
+  const hash = store.getPasswordHash(adminEmail);
+  if (hash) registry.identities.setHash(adminEmail, adminName, hash);
+}
 const app = createPlatformApp(registry, {
   clientDist,
   sessionSecret: sessionSecret || randomBytes(32).toString('hex'),

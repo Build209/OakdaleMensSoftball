@@ -103,7 +103,10 @@ describe('Many leagues on one server', () => {
     const cross = await request(app)
       .post('/api/auth/login')
       .send({ email: 'boss@example.com', password: 'boss-password-1' });
-    expect(cross.status).toBe(401);
+    // The shared login knows the email, so the answer is "join this league", and no session is granted.
+    expect(cross.status).toBe(403);
+    expect(cross.body.needsJoin).toBe(true);
+    expect(String(cross.headers['set-cookie'] ?? '')).not.toContain('oakdale_session');
   });
 
   it('never lets a login from one league work in another', async () => {

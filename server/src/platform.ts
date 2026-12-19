@@ -32,7 +32,14 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
   if (secureCookies) outer.set('trust proxy', 1);
 
   const defaultStore = registry.getStore(DEFAULT_LEAGUE_SLUG)!;
-  const defaultApp = createApp(defaultStore, options);
+  // One shared login and one shared sign-in limiter, so every league accepts the same account
+  // and a password cannot be guessed once per league.
+  const loginLimiter = new FailureLimiter({
+    maxFailures: options.loginMaxFailures ?? 8,
+    windowMs: options.loginWindowMs ?? 15 * 60 * 1000,
+  });
+  const shared: AppOptions = { ...options, identities: registry.identities, loginLimiter };
+  const defaultApp = createApp(defaultStore, shared);
 
   const appFor = (slug: string): Express | undefined => {
     const entry = registry.entry(slug);
@@ -41,7 +48,7 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     if (!app) {
       const info = registry.get(slug);
       app = createApp(entry.store, {
-        ...options,
+        ...shared,
         clientDist: undefined,
         sessionSecret: leagueSecret(master, slug),
         cookieName: `${SESSION_COOKIE}_${slug}`,
