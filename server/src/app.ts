@@ -639,6 +639,124 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
     }
   });
 
+  api.get('/team-limit', (_req: Request, res: Response) => {
+    res.json({ limit: store.getTeamLimit(), count: store.countTeams() });
+  });
+
+  api.put('/team-limit', requireAdmin, (req: Request, res: Response) => {
+    try {
+      const limit = store.setTeamLimit((req.body ?? {}).limit);
+      res.json({ limit, count: store.countTeams() });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.post('/team-signups', requireAdmin, (req: Request, res: Response) => {
+    try {
+      const b = req.body ?? {};
+      const result = store.addTeamWithManager({
+        teamName: b.teamName,
+        managerName: b.managerName,
+        managerEmail: b.managerEmail,
+        onRoster: b.onRoster,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.delete('/teams/:id', requireAdmin, (req: Request, res: Response) => {
+    if (!store.getTeam(req.params.id)) {
+      res.status(404).json({ error: 'Team not found' });
+      return;
+    }
+    const played = store.countPlayedGames(req.params.id);
+    if (played > 0 && (req.body ?? {}).force !== true) {
+      res.status(409).json({
+        error: `This team has ${played} finished game${played === 1 ? '' : 's'} that count in the standings. Deleting it removes them.`,
+        playedGames: played,
+      });
+      return;
+    }
+    store.deleteTeam(req.params.id);
+    res.json({ ok: true });
+  });
+
+  // ---- Notices: commissioner -> whole league, manager -> own team ----------
+
+  api.get('/notices', requireAuth, (req: Request, res: Response) => {
+    const user = req.user!;
+    res.json({
+      notices: store.listNoticesFor(user.teamId ?? null),
+      muted: store.isNoticeMuted(user.id),
+    });
+  });
+
+  api.post('/notices', requireAuth, (req: Request, res: Response) => {
+    const user = req.user!;
+    const { scope, text } = req.body ?? {};
+    let teamId: string | null = null;
+    if (scope === 'league') {
+      if (user.role !== 'admin') {
+        res.status(403).json({ error: 'Only the league commissioner can message the whole league' });
+        return;
+      }
+    } else if (scope === 'team') {
+      // Admins must say which team; managers can only use their own.
+      teamId = user.role === 'admin' ? (req.body ?? {}).teamId : user.teamId;
+      if (typeof teamId !== 'string' || !teamId || !store.getTeam(teamId)) {
+        res.status(400).json({ error: 'Pick a team' });
+        return;
+      }
+      if (!canManageTeam(user, teamId)) {
+        res.status(403).json({ error: 'You can only message your own team' });
+        return;
+      }
+    } else {
+      res.status(400).json({ error: 'scope must be league or team' });
+      return;
+    }
+    if (store.countRecentNotices(user.id) >= 20) {
+      res.status(429).json({ error: 'That is a lot of messages for one day. Try again tomorrow.' });
+      return;
+    }
+    try {
+      const notice = store.addNotice({ scope, teamId, authorId: user.id, authorName: user.name, text });
+      res.status(201).json(notice);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.delete('/notices/:id', requireAuth, (req: Request, res: Response) => {
+    const user = req.user!;
+    const notice = store.getNotice(req.params.id);
+    if (!notice) {
+      res.status(404).json({ error: 'Message not found' });
+      return;
+    }
+    const allowed =
+      user.role === 'admin' || notice.authorId === user.id || (notice.scope === 'team' && notice.teamId !== null && canManageTeam(user, notice.teamId));
+    if (!allowed) {
+      res.status(403).json({ error: 'You can only remove your own messages' });
+      return;
+    }
+    store.deleteNotice(notice.id);
+    res.json({ ok: true });
+  });
+
+  api.put('/notices/preferences', requireAuth, (req: Request, res: Response) => {
+    const { muted } = req.body ?? {};
+    if (typeof muted !== 'boolean') {
+      res.status(400).json({ error: 'muted must be true or false' });
+      return;
+    }
+    store.setNoticeMuted(req.user!.id, muted);
+    res.json({ muted });
+  });
+
   api.put('/teams/:id', requireAuth, (req: Request, res: Response) => {
     if (!store.getTeam(req.params.id)) {
       res.status(404).json({ error: 'Team not found' });
@@ -708,9 +826,21 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
 
   api.post('/schedule/generate', requireAdmin, (req: Request, res: Response) => {
     try {
-      const { startDate, weeks } = req.body ?? {};
+      const { startDate, weeks, location, fields, earlyTime, lateTime, confirmReplace } = req.body ?? {};
+      const played = store.countAllPlayedGames();
+      if (played > 0 && confirmReplace !== true) {
+        res.status(409).json({
+          error: `The schedule has ${played} finished game${played === 1 ? '' : 's'}. A new schedule erases every game, score and stat.`,
+          playedGames: played,
+        });
+        return;
+      }
       if (startDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(startDate))) {
         res.status(400).json({ error: 'startDate must be a YYYY-MM-DD date' });
+        return;
+      }
+      if (startDate !== undefined && Number.isNaN(Date.parse(`${startDate}T00:00:00Z`))) {
+        res.status(400).json({ error: 'startDate must be a real date' });
         return;
       }
       let weekCount: number | undefined;
@@ -722,11 +852,83 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         }
         weekCount = n;
       }
-      store.generateSchedule({ startDate, weeks: weekCount });
+      const text = (value: unknown, label: string): string | undefined => {
+        if (value === undefined || value === null || value === '') return undefined;
+        const v = String(value).trim();
+        if (v.length > 60) throw new Error(`${label} must be 60 characters or fewer`);
+        return v;
+      };
+      let fieldList: string[] | undefined;
+      if (fields !== undefined && fields !== null) {
+        if (!Array.isArray(fields)) throw new Error('fields must be a list of field names');
+        fieldList = fields.map((f) => String(f).trim()).filter(Boolean);
+        if (fieldList.length > 12) throw new Error('Use 12 fields or fewer');
+        if (fieldList.some((f) => f.length > 60)) throw new Error('Field names must be 60 characters or fewer');
+        if (fieldList.length === 0) fieldList = undefined;
+      }
+      store.generateSchedule({
+        startDate,
+        weeks: weekCount,
+        location: text(location, 'Location'),
+        fields: fieldList,
+        earlyTime: text(earlyTime, 'First game time'),
+        lateTime: text(lateTime, 'Second game time'),
+      });
       res.status(201).json(withTeamNames(store, req.user));
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }
+  });
+
+  // ---- Individual game edits (admin only) -------------------------------
+
+  api.post('/games', requireAdmin, (req: Request, res: Response) => {
+    try {
+      const b = req.body ?? {};
+      const game = store.addGame({
+        date: b.date,
+        time: b.time,
+        field: b.field,
+        location: b.location,
+        week: b.week,
+        homeTeamId: b.homeTeamId,
+        awayTeamId: b.awayTeamId,
+      });
+      res.status(201).json(decorateGame(store, game, req.user));
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.put('/games/:id', requireAdmin, (req: Request, res: Response) => {
+    if (!store.getGame(req.params.id)) {
+      res.status(404).json({ error: 'Game not found' });
+      return;
+    }
+    try {
+      const b = req.body ?? {};
+      const game = store.updateGame(req.params.id, {
+        date: b.date,
+        time: b.time,
+        field: b.field,
+        location: b.location,
+        week: b.week,
+        homeTeamId: b.homeTeamId,
+        awayTeamId: b.awayTeamId,
+      });
+      res.json(decorateGame(store, game, req.user));
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.delete('/games/:id', requireAdmin, (req: Request, res: Response) => {
+    if (!store.getGame(req.params.id)) {
+      res.status(404).json({ error: 'Game not found' });
+      return;
+    }
+    store.deleteGame(req.params.id);
+    res.json({ ok: true });
   });
 
   // ---- Score reporting (admin, or any player/manager on either team) ----

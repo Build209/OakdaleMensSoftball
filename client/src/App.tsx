@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { createPortal } from 'react-dom';
 import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
+import { LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
 import { currentAppPath, currentLeagueSlug, useLeagueBrand, withLeaguePrefix } from './league';
@@ -876,6 +877,7 @@ function PlayerHome({
   openRules?: boolean;
 }) {
   const { user } = useAuth();
+  const brand = useLeagueBrand();
   const [teams, setTeams] = useState<Team[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [currentWeek, setCurrentWeek] = useState<CurrentWeek | null>(null);
@@ -959,11 +961,15 @@ function PlayerHome({
         ) : (
           <h1 className="player-home-team is-empty">No team</h1>
         )}
-        <p className="player-home-blurb">Wednesday night — check in and keep the book.</p>
+        <p className="player-home-blurb">
+          {brand.isDefault ? 'Wednesday night — check in and keep the book.' : 'Check in and keep the book.'}
+        </p>
         {!teamId && ready && (
           <p className="player-home-empty">Open Free agency below to join a team.</p>
         )}
       </section>
+
+      <NoticeFeed />
 
       <HomeWeekGames onOpenGame={onOpenGame} />
 
@@ -1900,12 +1906,6 @@ function Schedule({ onOpenGame }: { onOpenGame: (id: string) => void }) {
   const { user } = useAuth();
   const [games, setGames] = useState<Game[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState('');
-  const [weeks, setWeeks] = useState('11');
-  const [generating, setGenerating] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const isAdmin = user?.role === 'admin';
   const weekGroups = useMemo(() => groupGamesByWeek(games), [games]);
   const liveGames = useMemo(
     () => games.filter((g) => g.scoring?.phase === 'live' || g.scoring?.phase === 'grace'),
@@ -1928,25 +1928,6 @@ function Schedule({ onOpenGame }: { onOpenGame: (id: string) => void }) {
     return () => window.clearInterval(timer);
   }, [user?.id, user?.role, user?.teamId]);
 
-  async function handleGenerate() {
-    setGenerating(true);
-    setMessage(null);
-    setError(null);
-    try {
-      const weeksNum = Number(weeks);
-      const next = await api.generateSchedule(
-        startDate || undefined,
-        Number.isInteger(weeksNum) ? weeksNum : undefined,
-      );
-      setGames(next);
-      setMessage(`Generated ${next.length} games from the current teams.`);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setGenerating(false);
-    }
-  }
-
   if (error) return <p className="error">{error}</p>;
 
   return (
@@ -1957,34 +1938,6 @@ function Schedule({ onOpenGame }: { onOpenGame: (id: string) => void }) {
           <h2>Season Schedule</h2>
         </div>
       </div>
-      {isAdmin && (
-        <div className="generate-bar">
-          <label className="field inline">
-            Opener date:{' '}
-            <input
-              aria-label="Opener date"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-          </label>
-          <label className="field inline">
-            Weeks:{' '}
-            <input
-              aria-label="Weeks"
-              type="number"
-              min={1}
-              max={30}
-              value={weeks}
-              onChange={(e) => setWeeks(e.target.value)}
-            />
-          </label>
-          <button className="generate-btn" onClick={handleGenerate} disabled={generating}>
-            {generating ? 'Generating…' : 'Generate schedule from teams'}
-          </button>
-        </div>
-      )}
-      {message && <p className="message">{message}</p>}
       {liveGames.length > 0 && (
         <div className="live-now" aria-label="Live games">
           <h3 className="week-heading">Live now</h3>
@@ -4248,6 +4201,8 @@ function ColorSchemeAdmin({
 
 function Admin() {
   const { user: me } = useAuth();
+  const [toolsVersion, setToolsVersion] = useState(0);
+  const brand = useLeagueBrand();
   const [users, setUsers] = useState<User[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -4527,6 +4482,17 @@ function Admin() {
   return (
     <section className="card">
       <h2>League Admin</h2>
+      <LeagueSetupPanel
+        onChanged={() => {
+          load();
+          setToolsVersion((v) => v + 1);
+        }}
+      />
+      <ScheduleTools refresh={toolsVersion} onChanged={load} />
+      <section className="commish-panel" aria-label="Messages">
+        <h3>Messages</h3>
+        <NoticeComposer refresh={toolsVersion} />
+      </section>
       {error && <p className="error inline-error">{error}</p>}
       {message && <p className="message">{message}</p>}
 
@@ -4625,6 +4591,8 @@ function Admin() {
         )}
       </div>
 
+      {brand.isDefault && (
+        <>
       <div className="sheets-panel">
         <h3>Player stats Google Sheet</h3>
         <p className="theme-help">
@@ -4758,6 +4726,8 @@ function Admin() {
           </div>
         )}
       </div>
+        </>
+      )}
 
       <h3 className="admin-users-heading">Teams</h3>
       <ul className="user-list">

@@ -24,7 +24,7 @@ const BENEFITS: { title: string; body: string }[] = [
   },
   {
     title: 'Rules and announcements in one place',
-    body: 'Post your league rules and news where every player will see them, instead of burying them in a group text.',
+    body: 'Message your whole league from one place, and managers message their own team. Notices show on every home screen, and players can turn off alerts.',
   },
   {
     title: 'Team chat',

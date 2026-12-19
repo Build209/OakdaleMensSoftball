@@ -16,6 +16,7 @@ import type {
   LeagueData,
   LineupPlayer,
   ManagerAuthorization,
+  Notice,
   Player,
   PlayerAccount,
   PlayerBattingLine,
@@ -117,6 +118,7 @@ export const FULL_LINEUP_SIZE = 10;
 
 /** Each team can have two managers so a backup can keep score. */
 export const MANAGERS_PER_TEAM = 2;
+export const NOTICE_MAX_LENGTH = 500;
 
 /** Guest accounts created by the admin Test Data simulator. Easy to find/remove. */
 export const SIM_EMAIL_DOMAIN = '@sim.local';
@@ -221,6 +223,27 @@ CREATE TABLE IF NOT EXISTS pending_managers (
   email TEXT PRIMARY KEY,
   teamId TEXT NOT NULL,
   onRoster INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS manager_invites (
+  email TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  teamId TEXT NOT NULL,
+  onRoster INTEGER NOT NULL DEFAULT 1,
+  createdAt TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notices (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('league', 'team')),
+  teamId TEXT,
+  authorId TEXT NOT NULL,
+  authorName TEXT NOT NULL,
+  text TEXT NOT NULL,
+  createdAt TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notices_created ON notices (createdAt);
+CREATE TABLE IF NOT EXISTS notice_prefs (
+  userId TEXT PRIMARY KEY,
+  muted INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
@@ -864,7 +887,7 @@ export class LeagueStore {
     if (this.db.open) this.db.close();
   }
 
-  private countTeams(): number {
+  countTeams(): number {
     const row = this.db.prepare('SELECT COUNT(*) AS c FROM teams').get() as { c: number };
     return row.c;
   }
@@ -1191,6 +1214,32 @@ export class LeagueStore {
       if (byTime !== 0) return byTime;
       return a.field.localeCompare(b.field);
     });
+  }
+
+  /** How many teams the commissioner said the league will have. Null means no limit was set. */
+  getTeamLimit(): number | null {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'teamLimit'").get() as
+      | { value: string }
+      | undefined;
+    const n = row ? Number(row.value) : NaN;
+    return Number.isInteger(n) && n > 0 ? n : null;
+  }
+
+  setTeamLimit(limit: unknown): number {
+    const n = Number(limit);
+    if (limit === null || limit === '' || !Number.isInteger(n) || n < 2 || n > 64) {
+      throw new Error('Choose a whole number of teams from 2 to 64');
+    }
+    const have = this.countTeams();
+    if (n < have) {
+      throw new Error(`You already have ${have} teams. Delete a team first, or choose ${have} or more.`);
+    }
+    this.db
+      .prepare(
+        "INSERT INTO settings (key, value) VALUES ('teamLimit', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(String(n));
+    return n;
   }
 
   getRules(): string {
@@ -2273,6 +2322,10 @@ export class LeagueStore {
     if (existing) {
       throw new Error('A team with a similar name already exists');
     }
+    const limit = this.getTeamLimit();
+    if (limit !== null && this.countTeams() >= limit) {
+      throw new Error(`Your league is set to ${limit} teams. Raise the number of teams to add another.`);
+    }
     const team: Team = { id, name: trimmed };
     this.db.prepare('INSERT INTO teams (id, name, photoUrl) VALUES (?, ?, NULL)').run(id, trimmed);
     return team;
@@ -2305,6 +2358,296 @@ export class LeagueStore {
     if (result.changes === 0) {
       throw new Error(`Unknown player: ${playerId}`);
     }
+  }
+
+  /**
+   * One-step manager sign-up for a commissioner: creates the team and gives the
+   * manager their spot. If the email already has an account (player or manager)
+   * they are promoted now; otherwise the spot is held and claimed when someone
+   * signs up with that email.
+   */
+  addTeamWithManager(input: {
+    teamName: string;
+    managerName: string;
+    managerEmail: string;
+    onRoster?: boolean;
+  }): { team: Team; status: 'promoted' | 'invited'; email: string } {
+    const email = (input.managerEmail ?? '').trim().toLowerCase();
+    const managerName = (input.managerName ?? '').trim();
+    if (!managerName) throw new Error('Manager name is required');
+    if (managerName.length > 80) throw new Error('Manager name must be 80 characters or fewer');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('A valid manager email is required');
+    const existing = this.getUserByEmail(email);
+    if (existing && existing.role !== 'player' && existing.role !== 'manager') {
+      throw new Error('That email belongs to the league administrator');
+    }
+    const plays = input.onRoster !== false;
+    let result: { team: Team; status: 'promoted' | 'invited'; email: string } | undefined;
+    const tx = this.db.transaction(() => {
+      const team = this.createTeam(input.teamName);
+      if (existing) {
+        this.setUserRole(existing.id, 'manager', team.id, plays);
+        this.db.prepare('DELETE FROM manager_invites WHERE email = ?').run(email);
+        result = { team, status: 'promoted', email };
+      } else {
+        this.db
+          .prepare(
+            `INSERT INTO manager_invites (email, name, teamId, onRoster, createdAt) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(email) DO UPDATE SET name = excluded.name, teamId = excluded.teamId,
+               onRoster = excluded.onRoster, createdAt = excluded.createdAt`,
+          )
+          .run(email, managerName, team.id, plays ? 1 : 0, new Date().toISOString());
+        result = { team, status: 'invited', email };
+      }
+    });
+    tx();
+    return result as { team: Team; status: 'promoted' | 'invited'; email: string };
+  }
+
+  /** How many finished games are on the schedule (a new schedule would erase them). */
+  countAllPlayedGames(): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS n FROM games WHERE played = 1').get() as { n: number };
+    return row.n;
+  }
+
+  /** How many finished games involve this team (they count toward standings). */
+  countPlayedGames(teamId: string): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS n FROM games WHERE played = 1 AND (homeTeamId = ? OR awayTeamId = ?)')
+      .get(teamId, teamId) as { n: number };
+    return row.n;
+  }
+
+  /**
+   * Remove a team, its roster, its games (and their scoring data), chat,
+   * requests and reserved manager spots. Accounts are kept: managers become
+   * players and everyone on the team becomes a free agent.
+   */
+  deleteTeam(teamId: string): void {
+    if (!this.getTeam(teamId)) throw new Error(`Unknown team: ${teamId}`);
+    const tx = this.db.transaction(() => {
+      const gameIds = (
+        this.db.prepare('SELECT id FROM games WHERE homeTeamId = ? OR awayTeamId = ?').all(teamId, teamId) as Array<{
+          id: string;
+        }>
+      ).map((g) => g.id);
+      for (const id of gameIds) this.removeGameRows(id);
+      this.db
+        .prepare("UPDATE users SET role = 'player', teamId = NULL, onRoster = 1 WHERE role = 'manager' AND teamId = ?")
+        .run(teamId);
+      this.db.prepare("UPDATE users SET teamId = NULL WHERE role = 'player' AND teamId = ?").run(teamId);
+      this.db.prepare('DELETE FROM players WHERE teamId = ?').run(teamId);
+      this.db.prepare('DELETE FROM messages WHERE teamId = ?').run(teamId);
+      this.db.prepare('DELETE FROM join_requests WHERE teamId = ?').run(teamId);
+      this.db.prepare('DELETE FROM fa_invites WHERE teamId = ?').run(teamId);
+      this.db.prepare('DELETE FROM pending_managers WHERE teamId = ?').run(teamId);
+      this.db.prepare('DELETE FROM manager_invites WHERE teamId = ?').run(teamId);
+      this.db.prepare("DELETE FROM notices WHERE scope = 'team' AND teamId = ?").run(teamId);
+      this.db.prepare('DELETE FROM teams WHERE id = ?').run(teamId);
+    });
+    tx();
+  }
+
+  private removeGameRows(gameId: string): void {
+    this.db.prepare('DELETE FROM game_plate_appearances WHERE gameId = ?').run(gameId);
+    this.db.prepare('DELETE FROM game_logs WHERE gameId = ?').run(gameId);
+    this.db.prepare('DELETE FROM game_lineups WHERE gameId = ?').run(gameId);
+    this.db.prepare('DELETE FROM fa_invites WHERE gameId = ?').run(gameId);
+    this.db.prepare('DELETE FROM games WHERE id = ?').run(gameId);
+  }
+
+  private validateGameFields(input: {
+    date?: unknown;
+    time?: unknown;
+    field?: unknown;
+    location?: unknown;
+    week?: unknown;
+  }): { date?: string; time?: string; field?: string; location?: string; week?: number } {
+    const out: { date?: string; time?: string; field?: string; location?: string; week?: number } = {};
+    if (input.date !== undefined) {
+      const date = String(input.date);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+        throw new Error('Date must be a real YYYY-MM-DD date');
+      }
+      out.date = date;
+    }
+    for (const key of ['time', 'field', 'location'] as const) {
+      if (input[key] === undefined) continue;
+      const value = String(input[key]).trim();
+      if (!value) throw new Error(`${key[0].toUpperCase()}${key.slice(1)} is required`);
+      if (value.length > 60) throw new Error(`${key[0].toUpperCase()}${key.slice(1)} must be 60 characters or fewer`);
+      out[key] = value;
+    }
+    if (input.week !== undefined) {
+      const week = Number(input.week);
+      if (!Number.isInteger(week) || week < 1 || week > 60) throw new Error('Week must be a whole number from 1 to 60');
+      out.week = week;
+    }
+    return out;
+  }
+
+  /** Add one game by hand. */
+  addGame(input: {
+    date: string;
+    time: string;
+    field: string;
+    location?: string;
+    week?: number;
+    homeTeamId: string;
+    awayTeamId: string;
+  }): Game {
+    if (!this.getTeam(input.homeTeamId) || !this.getTeam(input.awayTeamId)) throw new Error('Pick two teams');
+    if (input.homeTeamId === input.awayTeamId) throw new Error('A team cannot play itself');
+    const f = this.validateGameFields({
+      date: input.date,
+      time: input.time,
+      field: input.field,
+      location: input.location ?? this.defaultLocation(),
+      week: input.week,
+    });
+    if (!f.date || !f.time || !f.field) throw new Error('Date, time and field are required');
+    let week = f.week;
+    if (week === undefined) {
+      const row = this.db.prepare('SELECT MAX(week) AS w FROM games').get() as { w: number | null };
+      week = row.w ?? 1;
+    }
+    const game: Game = {
+      id: `g${Date.now()}${Math.floor(Math.random() * 1000)}`,
+      date: f.date,
+      homeTeamId: input.homeTeamId,
+      awayTeamId: input.awayTeamId,
+      homeScore: null,
+      awayScore: null,
+      played: false,
+      field: f.field,
+      time: f.time,
+      location: f.location ?? this.defaultLocation(),
+      week,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO games (id, date, homeTeamId, awayTeamId, homeScore, awayScore, played, field, time, location, week)
+         VALUES (@id, @date, @homeTeamId, @awayTeamId, NULL, NULL, 0, @field, @time, @location, @week)`,
+      )
+      .run(game);
+    return game;
+  }
+
+  /** Change a game's date, time, field, location or week, and (before it is played) its teams. */
+  updateGame(
+    gameId: string,
+    input: {
+      date?: string;
+      time?: string;
+      field?: string;
+      location?: string;
+      week?: number;
+      homeTeamId?: string;
+      awayTeamId?: string;
+    },
+  ): Game {
+    const game = this.getGame(gameId);
+    if (!game) throw new Error(`Unknown game: ${gameId}`);
+    const f = this.validateGameFields(input);
+    const home = input.homeTeamId ?? game.homeTeamId;
+    const away = input.awayTeamId ?? game.awayTeamId;
+    if (home !== game.homeTeamId || away !== game.awayTeamId) {
+      if (game.played) throw new Error('A game that has been played cannot change teams');
+      if (!this.getTeam(home) || !this.getTeam(away)) throw new Error('Pick two teams');
+      if (home === away) throw new Error('A team cannot play itself');
+    }
+    const next = { ...game, ...f, homeTeamId: home, awayTeamId: away };
+    this.db
+      .prepare(
+        `UPDATE games SET date = @date, time = @time, field = @field, location = @location, week = @week,
+           homeTeamId = @homeTeamId, awayTeamId = @awayTeamId WHERE id = @id`,
+      )
+      .run(next);
+    return next;
+  }
+
+  /** Delete one game and everything logged for it. */
+  deleteGame(gameId: string): void {
+    if (!this.getGame(gameId)) throw new Error(`Unknown game: ${gameId}`);
+    const tx = this.db.transaction(() => this.removeGameRows(gameId));
+    tx();
+  }
+
+  // ---- Notices (league-wide from the commissioner, team-wide from managers) --
+
+  addNotice(input: {
+    scope: 'league' | 'team';
+    teamId?: string | null;
+    authorId: string;
+    authorName: string;
+    text: string;
+  }): Notice {
+    const text = (input.text ?? '').trim();
+    if (!text) throw new Error('Write a message to send');
+    if (text.length > NOTICE_MAX_LENGTH) throw new Error(`Messages can be up to ${NOTICE_MAX_LENGTH} characters`);
+    if (input.scope === 'team' && (!input.teamId || !this.getTeam(input.teamId))) throw new Error('Unknown team');
+    const notice: Notice = {
+      id: `n${Date.now()}${Math.floor(Math.random() * 1000)}`,
+      scope: input.scope,
+      teamId: input.scope === 'team' ? (input.teamId as string) : null,
+      authorId: input.authorId,
+      authorName: input.authorName,
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO notices (id, scope, teamId, authorId, authorName, text, createdAt)
+         VALUES (@id, @scope, @teamId, @authorId, @authorName, @text, @createdAt)`,
+      )
+      .run(notice);
+    return notice;
+  }
+
+  /** Notices sent in the last 24 hours by one person (a simple spam cap). */
+  countRecentNotices(authorId: string, now = Date.now()): number {
+    const since = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS n FROM notices WHERE authorId = ? AND createdAt >= ?')
+      .get(authorId, since) as { n: number };
+    return row.n;
+  }
+
+  /** League-wide notices plus this team's notices, newest first. */
+  listNoticesFor(teamId: string | null, limit = 30): Notice[] {
+    return this.db
+      .prepare(
+        `SELECT id, scope, teamId, authorId, authorName, text, createdAt FROM notices
+         WHERE scope = 'league' OR (scope = 'team' AND teamId = ? AND ? IS NOT NULL)
+         ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
+      )
+      .all(teamId, teamId, limit) as Notice[];
+  }
+
+  getNotice(id: string): Notice | undefined {
+    return this.db
+      .prepare('SELECT id, scope, teamId, authorId, authorName, text, createdAt FROM notices WHERE id = ?')
+      .get(id) as Notice | undefined;
+  }
+
+  deleteNotice(id: string): void {
+    this.db.prepare('DELETE FROM notices WHERE id = ?').run(id);
+  }
+
+  /** True when the person turned off alerts. Notices still show on their home screen. */
+  isNoticeMuted(userId: string): boolean {
+    const row = this.db.prepare('SELECT muted FROM notice_prefs WHERE userId = ?').get(userId) as
+      | { muted: number }
+      | undefined;
+    return row?.muted === 1;
+  }
+
+  setNoticeMuted(userId: string, muted: boolean): void {
+    this.db
+      .prepare(
+        'INSERT INTO notice_prefs (userId, muted) VALUES (?, ?) ON CONFLICT(userId) DO UPDATE SET muted = excluded.muted',
+      )
+      .run(userId, muted ? 1 : 0);
   }
 
   getPlayer(playerId: string): Player | undefined {
@@ -2402,9 +2745,21 @@ export class LeagueStore {
       waiverStatus: 'none',
     };
 
+    const pending = this.db
+      .prepare('SELECT teamId, onRoster FROM manager_invites WHERE email = ?')
+      .get(email) as { teamId: string; onRoster: number } | undefined;
     this.db.prepare('DELETE FROM pending_managers WHERE email = ?').run(email);
+    this.db.prepare('DELETE FROM manager_invites WHERE email = ?').run(email);
 
     this.insertUserRow(user);
+    // A commissioner reserved this email for a team's manager spot: claim it.
+    if (pending && !input.role && this.getTeam(pending.teamId)) {
+      try {
+        return this.setUserRole(user.id, 'manager', pending.teamId, pending.onRoster !== 0);
+      } catch {
+        // Team already has its managers; the person stays a regular player.
+      }
+    }
     return toPublicUser(user);
   }
 
@@ -2732,6 +3087,22 @@ export class LeagueStore {
       });
     }
 
+    const pending = this.db
+      .prepare('SELECT email, name, teamId, onRoster FROM manager_invites')
+      .all() as Array<{ email: string; name: string; teamId: string; onRoster: number }>;
+    for (const row of pending) {
+      const team = this.getTeam(row.teamId);
+      if (!team) continue;
+      rows.push({
+        email: row.email,
+        teamId: row.teamId,
+        teamName: team.name,
+        status: 'pending',
+        onRoster: row.onRoster !== 0,
+        name: row.name || undefined,
+      });
+    }
+
     return rows.sort((a, b) => a.email.localeCompare(b.email));
   }
 
@@ -2742,6 +3113,7 @@ export class LeagueStore {
   revokeManagerAuthorization(email: string): { ok: true } {
     const normalized = (email ?? '').trim().toLowerCase();
     this.db.prepare('DELETE FROM pending_managers WHERE email = ?').run(normalized);
+    this.db.prepare('DELETE FROM manager_invites WHERE email = ?').run(normalized);
     const user = this.getUserByEmail(normalized);
     if (user && user.role === 'manager') {
       user.role = 'player';

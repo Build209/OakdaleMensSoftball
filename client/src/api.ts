@@ -261,8 +261,39 @@ export interface ManagerAuthorization {
   email: string;
   teamId: string;
   teamName: string;
-  status: 'active';
+  status: 'active' | 'pending';
+  /** Name the commissioner entered for a manager who has not signed up yet. */
+  name?: string;
   onRoster?: boolean;
+}
+
+export interface Notice {
+  id: string;
+  scope: 'league' | 'team';
+  teamId: string | null;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ScheduleSettings {
+  startDate: string;
+  weeks: number;
+  location?: string;
+  fields?: string[];
+  earlyTime?: string;
+  lateTime?: string;
+}
+
+export interface GameInput {
+  date?: string;
+  time?: string;
+  field?: string;
+  location?: string;
+  week?: number;
+  homeTeamId?: string;
+  awayTeamId?: string;
 }
 
 /** Player-account picker row (no email). */
@@ -562,6 +593,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ homeScore, awayScore }),
     }),
+  generateScheduleWith: (settings: ScheduleSettings & { confirmReplace?: boolean }) =>
+    request<Game[]>('/api/schedule/generate', { method: 'POST', body: JSON.stringify(settings) }),
+  getTeamLimit: () => request<{ limit: number | null; count: number }>('/api/team-limit'),
+  setTeamLimit: (limit: number) =>
+    request<{ limit: number; count: number }>('/api/team-limit', { method: 'PUT', body: JSON.stringify({ limit }) }),
   generateSchedule: (startDate?: string, weeks?: number) =>
     request<Game[]>('/api/schedule/generate', {
       method: 'POST',
@@ -610,6 +646,28 @@ export const api = {
     }),
   revokeManagerEmail: (email: string) =>
     request<{ ok: boolean }>(`/api/manager-emails/${encodeURIComponent(email)}`, { method: 'DELETE' }),
+
+  // Commissioner tools
+  addTeamWithManager: (input: { teamName: string; managerName: string; managerEmail: string; onRoster?: boolean }) =>
+    request<{ team: Team; status: 'promoted' | 'invited'; email: string }>('/api/team-signups', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  deleteTeam: (id: string, force = false) =>
+    request<{ ok: boolean }>(`/api/teams/${id}`, { method: 'DELETE', body: JSON.stringify({ force }) }),
+  addGame: (input: GameInput & { date: string; time: string; field: string; homeTeamId: string; awayTeamId: string }) =>
+    request<Game>('/api/games', { method: 'POST', body: JSON.stringify(input) }),
+  updateGame: (id: string, input: GameInput) =>
+    request<Game>(`/api/games/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  deleteGame: (id: string) => request<{ ok: boolean }>(`/api/games/${id}`, { method: 'DELETE' }),
+
+  // Notices (league-wide from the commissioner, team-wide from managers)
+  getNotices: () => request<{ notices: Notice[]; muted: boolean }>('/api/notices'),
+  sendNotice: (input: { scope: 'league' | 'team'; text: string; teamId?: string }) =>
+    request<Notice>('/api/notices', { method: 'POST', body: JSON.stringify(input) }),
+  deleteNotice: (id: string) => request<{ ok: boolean }>(`/api/notices/${id}`, { method: 'DELETE' }),
+  setNoticesMuted: (muted: boolean) =>
+    request<{ muted: boolean }>('/api/notices/preferences', { method: 'PUT', body: JSON.stringify({ muted }) }),
 
   // Team group chat
   getTeamMessages: (teamId: string) => request<TeamMessage[]>(`/api/teams/${teamId}/messages`),

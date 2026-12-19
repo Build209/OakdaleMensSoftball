@@ -231,7 +231,9 @@ export interface ManagerAuthorization {
   email: string;
   teamId: string;
   teamName: string;
-  status: 'active';
+  status: 'active' | 'pending';
+  /** Name the commissioner entered for a manager who has not signed up yet. */
+  name?: string;
   /** Playing managers are on this team's roster; manager-only is not. */
   onRoster: boolean;
 }
@@ -311,6 +313,17 @@ export interface TeamMessage {
   id: string;
   teamId: string;
   userId: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
+/** A message from the commissioner (whole league) or a manager (their team). */
+export interface Notice {
+  id: string;
+  scope: 'league' | 'team';
+  teamId: string | null;
+  authorId: string;
   authorName: string;
   text: string;
   createdAt: string;
