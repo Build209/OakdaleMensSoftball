@@ -464,7 +464,9 @@ export interface CreateLeagueInput {
 
 export const api = {
   // Multi-league (not tied to one league)
-  getPlatform: () => request<{ signupOpen: boolean }>('/api/platform'),
+  getPlatform: () => request<{ signupOpen: boolean; welcome?: string; owner?: boolean }>('/api/platform'),
+  updateWelcome: (text: string) =>
+    request<{ welcome: string }>('/api/platform/welcome', { method: 'PUT', body: JSON.stringify({ text }) }),
   searchLeagues: (q: string) => request<LeagueSummary[]>(`/api/leagues?q=${encodeURIComponent(q)}`),
   getLeague: (slug: string) => request<LeagueSummary>(`/api/leagues/${encodeURIComponent(slug)}`),
   createLeague: (input: CreateLeagueInput) =>

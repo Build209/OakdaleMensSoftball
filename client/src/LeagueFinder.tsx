@@ -2,18 +2,28 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, type LeagueSummary } from './api';
 import { leagueBrowsePath } from './league';
 
-/** The front page for someone with no league yet: search, pick, and only then see league pages. */
+const WELCOME_MAX = 600;
+
+/** The front page for someone with no league yet: welcome, find a league, or start one. */
 export default function LeagueFinder() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<LeagueSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [signupOpen, setSignupOpen] = useState(false);
+  const [welcome, setWelcome] = useState<string | null>(null);
+  const [owner, setOwner] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     api
       .getPlatform()
-      .then((p) => setSignupOpen(p.signupOpen))
-      .catch(() => undefined);
+      .then((p) => {
+        setWelcome(p.welcome ?? '');
+        setOwner(Boolean(p.owner));
+      })
+      .catch(() => setWelcome(''));
   }, []);
 
   const term = query.trim();
@@ -51,15 +61,73 @@ export default function LeagueFinder() {
     if (results && results.length === 1) choose(results[0]);
   }
 
+  async function saveWelcome(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const res = await api.updateWelcome(draft);
+      setWelcome(res.welcome);
+      setEditing(false);
+    } catch (err) {
+      setSaveError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="league-finder-page">
       <main className="league-finder">
         <img className="league-finder-logo" src="/app-icon.svg" alt="" width="56" height="56" />
+
+        {editing ? (
+          <form className="league-finder-welcome-edit" onSubmit={saveWelcome}>
+            <label>
+              Welcome message
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                maxLength={WELCOME_MAX}
+                rows={5}
+                autoFocus
+              />
+            </label>
+            <p className="muted-copy">
+              {draft.length}/{WELCOME_MAX}. Leave it empty to use the standard welcome.
+            </p>
+            <div className="league-finder-welcome-actions">
+              <button type="submit" disabled={saving}>
+                {saving ? 'Saving…' : 'Save welcome'}
+              </button>
+              <button type="button" onClick={() => setEditing(false)} disabled={saving}>
+                Cancel
+              </button>
+            </div>
+            {saveError && <p className="error">{saveError}</p>}
+          </form>
+        ) : (
+          <>
+            {welcome && <p className="league-finder-welcome">{welcome}</p>}
+            {owner && (
+              <p>
+                <button
+                  type="button"
+                  className="league-finder-edit"
+                  onClick={() => {
+                    setDraft(welcome ?? '');
+                    setSaveError(null);
+                    setEditing(true);
+                  }}
+                >
+                  Edit welcome message
+                </button>
+              </p>
+            )}
+          </>
+        )}
+
         <h1>Find your league</h1>
-        <p className="muted-copy">
-          Pick your league from the list, or search by name. Once you pick one, you will see its schedule, standings and
-          teams.
-        </p>
         <form onSubmit={onSubmit} role="search">
           <label>
             Search leagues
@@ -67,11 +135,10 @@ export default function LeagueFinder() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search leagues"
+              placeholder="Name, city or state"
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
-              autoFocus
             />
           </label>
         </form>
@@ -82,9 +149,9 @@ export default function LeagueFinder() {
               <li key={league.slug}>
                 <button type="button" onClick={() => choose(league)}>
                   {league.name}
-                {(league.city || league.state) && (
-                  <small>{[league.city, league.state].filter(Boolean).join(', ')}</small>
-                )}
+                  {(league.city || league.state) && (
+                    <small>{[league.city, league.state].filter(Boolean).join(', ')}</small>
+                  )}
                 </button>
               </li>
             ))}
@@ -97,11 +164,14 @@ export default function LeagueFinder() {
               : 'No leagues yet.'}
           </p>
         )}
-        {signupOpen && (
-          <p className="league-finder-start">
-            Running a league? <a href="/leagues">Start one</a>
-          </p>
-        )}
+
+        <section className="league-finder-start" aria-labelledby="run-league">
+          <h2 id="run-league">Run a league?</h2>
+          <p className="muted-copy">See what you get when you put your league on the app.</p>
+          <a className="league-finder-start-btn" href="/start-a-league">
+            Create a league
+          </a>
+        </section>
       </main>
     </div>
   );

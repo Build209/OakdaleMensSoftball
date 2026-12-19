@@ -109,9 +109,22 @@ export class LeagueRegistry {
     this.dir
       .prepare("UPDATE leagues SET city = 'Oakdale', state = 'CA' WHERE slug = ? AND city IS NULL AND state IS NULL")
       .run(DEFAULT_LEAGUE_SLUG);
+    this.dir.exec('CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
     this.identities = new IdentityDirectory(this.dir);
     linkExistingAccounts(defaultStore, this.identities);
     this.open.set(DEFAULT_LEAGUE_SLUG, { store: defaultStore, inFlight: 0, lastUsed: Date.now() });
+  }
+
+  /** Platform-wide text and switches (for example the front-page welcome message). */
+  getSetting(key: string): string | undefined {
+    const row = this.dir.prepare('SELECT value FROM platform_settings WHERE key = ?').get(key) as { value: string } | undefined;
+    return row?.value;
+  }
+
+  setSetting(key: string, value: string): void {
+    this.dir
+      .prepare('INSERT INTO platform_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(key, value);
   }
 
   /** The directory database (league list and shared logins) as something that can be backed up. */

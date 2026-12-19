@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import LeaguesPage from './LeaguesPage';
+import StartLeaguePage from './StartLeaguePage';
 import RootGate from './RootGate';
 import { AuthProvider } from './auth';
 import '@fontsource/barlow/400.css';
@@ -16,6 +17,7 @@ import './redesign.css';
 const barePath = window.location.pathname.replace(/\/+$/, '');
 const isLeaguesPage = barePath === '/leagues';
 const isFrontPage = barePath === '';
+const isStartPage = barePath === '/start-a-league';
 
 const app = (
   <AuthProvider>
@@ -25,6 +27,6 @@ const app = (
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {isLeaguesPage ? <LeaguesPage /> : isFrontPage ? <RootGate>{app}</RootGate> : app}
+    {isLeaguesPage ? <LeaguesPage /> : isStartPage ? <StartLeaguePage /> : isFrontPage ? <RootGate>{app}</RootGate> : app}
   </React.StrictMode>,
 );

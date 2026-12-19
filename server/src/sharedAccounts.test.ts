@@ -20,7 +20,7 @@ afterEach(() => {
   }
 });
 
-function setup(prepare?: (store: LeagueStore) => void) {
+function setup(prepare?: (store: LeagueStore) => void, ownerEmail = '') {
   const dir = mkdtempSync(join(tmpdir(), 'oakdale-shared-'));
   const store = new LeagueStore(dir);
   store.ensureAdmin('admin@oakdale.local', 'Commish', 'oakdale-admin-pass');
@@ -31,7 +31,7 @@ function setup(prepare?: (store: LeagueStore) => void) {
     sessionSecret: 'test-master-secret',
     allowLeagueSignup: true,
     notifyEmail: '',
-    adminEmail: '',
+    adminEmail: ownerEmail,
   });
   return { dir, store, registry, app };
 }
@@ -360,5 +360,53 @@ describe('Upgrading an existing league directory', () => {
     open.push(registry);
     expect(registry.get('oakdale')).toMatchObject({ city: 'Oakdale', state: 'CA' });
     expect(registry.search('oakdale ca')).toHaveLength(1);
+  });
+});
+
+describe('Front-page welcome message', () => {
+  const OWNER = 'admin@oakdale.local';
+  const ownerLogin = async (app: ReturnType<typeof setup>['app']) => {
+    const res = await post(app, `${OAKDALE}/auth/login`, { email: OWNER, password: 'oakdale-admin-pass' }).expect(200);
+    return res.headers['set-cookie'] as unknown as string[];
+  };
+
+  it('shows a standard welcome to everyone and lets only the platform owner change it', async () => {
+    const { app } = setup(undefined, OWNER);
+    const first = await request(app).get('/api/platform');
+    expect(first.body.owner).toBe(false);
+    expect(first.body.welcome).toMatch(/Welcome to Softball Leagues/);
+
+    // Not signed in, a plain player, and a different league's commissioner all get refused.
+    await request(app).put('/api/platform/welcome').send({ text: 'Hijacked' }).expect(403);
+    const player = await post(app, `${OAKDALE}/auth/register`, { email: 'pat@example.com', name: 'Pat', password: 'pat-password-1' });
+    await request(app).put('/api/platform/welcome').set('Cookie', player.headers['set-cookie']).send({ text: 'Hijacked' }).expect(403);
+    await post(app, '/api/leagues', league).expect(201);
+    const boss = await post(app, `${OTHER}/auth/login`, { email: 'boss@example.com', password: league.adminPassword });
+    await request(app).put('/api/platform/welcome').set('Cookie', boss.headers['set-cookie']).send({ text: 'Hijacked' }).expect(403);
+    expect((await request(app).get('/api/platform')).body.welcome).not.toBe('Hijacked');
+
+    const cookie = await ownerLogin(app);
+    expect((await request(app).get('/api/platform').set('Cookie', cookie)).body.owner).toBe(true);
+    const saved = await request(app).put('/api/platform/welcome').set('Cookie', cookie).send({ text: '  Welcome, ballplayers!  ' });
+    expect(saved.status).toBe(200);
+    expect((await request(app).get('/api/platform')).body.welcome).toBe('Welcome, ballplayers!');
+  });
+
+  it('limits the length, and an empty message brings back the standard welcome', async () => {
+    const { app } = setup(undefined, OWNER);
+    const cookie = await ownerLogin(app);
+    await request(app).put('/api/platform/welcome').set('Cookie', cookie).send({ text: 'x'.repeat(601) }).expect(400);
+    await request(app).put('/api/platform/welcome').set('Cookie', cookie).send({ text: 42 }).expect(400);
+    await request(app).put('/api/platform/welcome').set('Cookie', cookie).send({ text: 'Custom' }).expect(200);
+    await request(app).put('/api/platform/welcome').set('Cookie', cookie).send({ text: '   ' }).expect(200);
+    expect((await request(app).get('/api/platform')).body.welcome).toMatch(/Welcome to Softball Leagues/);
+  });
+
+  it('has no owner at all when no owner email is configured', async () => {
+    const { app } = setup();
+    const res = await post(app, `${OAKDALE}/auth/login`, { email: OWNER, password: 'oakdale-admin-pass' });
+    const cookie = res.headers['set-cookie'] as unknown as string[];
+    expect((await request(app).get('/api/platform').set('Cookie', cookie)).body.owner).toBe(false);
+    await request(app).put('/api/platform/welcome').set('Cookie', cookie).send({ text: 'Nope' }).expect(403);
   });
 });

@@ -1,8 +1,9 @@
 import { createHmac } from 'node:crypto';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import { createApp, type AppOptions } from './app.js';
-import { SESSION_COOKIE } from './auth.js';
+import { SESSION_COOKIE, verifySessionToken } from './auth.js';
 import { DEFAULT_LEAGUE_SLUG, LeagueError, type LeagueRegistry } from './leagues.js';
 import { publicAppUrlFrom } from './mailer.js';
 import { FailureLimiter } from './rateLimit.js';
@@ -13,6 +14,10 @@ export interface PlatformOptions extends AppOptions {
   /** League creations allowed per IP per hour. */
   createMaxPerHour?: number;
 }
+
+export const DEFAULT_WELCOME =
+  'Welcome to Softball Leagues. Find your league below to see its schedule, standings and teams, or start a league of your own.';
+export const MAX_WELCOME_LENGTH = 600;
 
 /** Each league signs its sessions with its own key, so a cookie is useless anywhere else. */
 export function leagueSecret(master: string, slug: string): string {
@@ -75,8 +80,41 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
 
   outer.use('/api/leagues', cors({ origin: true, credentials: true }));
 
-  outer.get('/api/platform', (_req: Request, res: Response) => {
-    res.json({ signupOpen: Boolean(options.allowLeagueSignup) });
+  // The platform owner is the Oakdale admin account whose email is ADMIN_EMAIL (that is David). No league
+  // commissioner or other admin counts, so nobody else can change the front-page welcome.
+  const isPlatformOwner = (req: Request): boolean => {
+    const ownerEmail = (options.adminEmail ?? '').trim().toLowerCase();
+    const token = (req.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE];
+    if (!ownerEmail || !token) return false;
+    const userId = verifySessionToken(token, master);
+    const user = userId ? defaultStore.getUserById(userId) : undefined;
+    return Boolean(user && user.role === 'admin' && user.email.toLowerCase() === ownerEmail);
+  };
+  const welcomeText = () => registry.getSetting('welcome') || DEFAULT_WELCOME;
+
+  outer.get('/api/platform', cookieParser(), (req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ signupOpen: Boolean(options.allowLeagueSignup), welcome: welcomeText(), owner: isPlatformOwner(req) });
+  });
+
+  outer.put('/api/platform/welcome', cookieParser(), json, (req: Request, res: Response) => {
+    if (!isPlatformOwner(req)) {
+      res.status(403).json({ error: 'Only the platform owner can change the welcome message' });
+      return;
+    }
+    const text = (req.body as { text?: unknown } | undefined)?.text;
+    if (typeof text !== 'string') {
+      res.status(400).json({ error: 'text must be a string' });
+      return;
+    }
+    const trimmed = text.trim();
+    if (trimmed.length > MAX_WELCOME_LENGTH) {
+      res.status(400).json({ error: `Welcome message must be ${MAX_WELCOME_LENGTH} characters or fewer` });
+      return;
+    }
+    // An empty message puts the standard welcome back.
+    registry.setSetting('welcome', trimmed);
+    res.json({ welcome: welcomeText() });
   });
 
   // The public league list, A to Z, narrowed by ?q= (name, address, city, state, description).

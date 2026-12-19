@@ -1,15 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LeagueFinder from './LeagueFinder';
+import StartLeaguePage from './StartLeaguePage';
 import RootGate from './RootGate';
 import { AuthProvider } from './auth';
 import { lastLeague, leagueBrowsePath, leagueHomePath, rememberLeague } from './league';
 
-function mockFetch(handler: (url: string) => { status?: number; body: unknown } | 'fail') {
+function mockFetch(handler: (url: string, init?: RequestInit) => { status?: number; body: unknown } | 'fail') {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => {
-      const out = handler(String(url));
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const out = handler(String(url), init);
       if (out === 'fail') throw new Error('offline');
       const { status = 200, body } = out;
       return { ok: status < 400, status, json: async () => body } as Response;
@@ -98,17 +99,62 @@ describe('LeagueFinder', () => {
     expect(assign).toHaveBeenCalledWith('/l/friday-night');
   });
 
-  it('says so when nothing matches and offers to start a league only when sign-up is open', async () => {
+  it('says so when nothing matches', async () => {
     mockFetch((url) => {
-      if (url === '/api/platform') return { body: { signupOpen: true } };
+      if (url === '/api/platform') return { body: { signupOpen: false } };
       return { body: [] };
     });
     render(<LeagueFinder />);
-    fireEvent.change(screen.getByLabelText(/Search leagues/i), {
-      target: { value: 'zzz' },
-    });
+    fireEvent.change(screen.getByLabelText(/Search leagues/i), { target: { value: 'zzz' } });
     expect(await screen.findByText(/No league found/i)).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: /Start one/i })).toHaveAttribute('href', '/leagues');
+  });
+
+  it('always offers Create a league, which opens the benefits page', async () => {
+    mockFetch(() => ({ body: { signupOpen: false } }));
+    render(<LeagueFinder />);
+    expect(await screen.findByRole('link', { name: /Create a league/i })).toHaveAttribute('href', '/start-a-league');
+  });
+
+  it('shows the welcome message above the search, with no edit button for visitors', async () => {
+    mockFetch(() => ({ body: { signupOpen: false, welcome: 'Welcome, ballplayers!', owner: false } }));
+    render(<LeagueFinder />);
+    expect(await screen.findByText('Welcome, ballplayers!')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Edit welcome/i })).not.toBeInTheDocument();
+  });
+
+  it('lets the platform owner edit and save the welcome message', async () => {
+    const sent: unknown[] = [];
+    mockFetch((url, init) => {
+      if (url === '/api/platform/welcome' && init?.method === 'PUT') {
+        sent.push(JSON.parse(String(init.body)));
+        return { body: { welcome: 'New welcome' } };
+      }
+      if (url === '/api/platform') return { body: { signupOpen: false, welcome: 'Old welcome', owner: true } };
+      return { body: [] };
+    });
+    render(<LeagueFinder />);
+    fireEvent.click(await screen.findByRole('button', { name: /Edit welcome/i }));
+    fireEvent.change(screen.getByLabelText(/Welcome message/i), { target: { value: 'New welcome' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save welcome/i }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(await screen.findByText('New welcome')).toBeInTheDocument();
+    expect(sent).toEqual([{ text: 'New welcome' }]);
+  });
+});
+
+describe('StartLeaguePage', () => {
+  it('explains the benefits and links to the create form only when sign-up is open', async () => {
+    mockFetch(() => ({ body: { signupOpen: true } }));
+    const { unmount } = render(<StartLeaguePage />);
+    expect(screen.getByRole('heading', { name: /Run your league on one app/i })).toBeInTheDocument();
+    expect(screen.getByText(/Live scoring from the dugout/i)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Create your league/i })).toHaveAttribute('href', '/leagues');
+    unmount();
+
+    mockFetch(() => ({ body: { signupOpen: false } }));
+    render(<StartLeaguePage />);
+    expect(await screen.findByText(/not open yet/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Create your league/i })).not.toBeInTheDocument();
   });
 });
 

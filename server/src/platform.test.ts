@@ -227,9 +227,9 @@ describe('Many leagues on one server', () => {
 
   it('reports whether sign-up is open and serves a per-league install manifest', async () => {
     const closed = setup({ signup: false });
-    expect((await request(closed.app).get('/api/platform')).body).toEqual({ signupOpen: false });
+    expect((await request(closed.app).get('/api/platform')).body).toMatchObject({ signupOpen: false, owner: false });
     const { app } = setup();
-    expect((await request(app).get('/api/platform')).body).toEqual({ signupOpen: true });
+    expect((await request(app).get('/api/platform')).body).toMatchObject({ signupOpen: true, owner: false });
     await request(app).post('/api/leagues').send(newLeague);
     const manifest = await request(app).get('/api/l/tuesday-night-slowpitch/manifest.webmanifest');
     expect(manifest.status).toBe(200);
