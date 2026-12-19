@@ -72,6 +72,23 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     res.json({ signupOpen: Boolean(options.allowLeagueSignup) });
   });
 
+  // Search the public league list by name or web address. Needs at least two letters so the
+  // whole directory is never handed out in one request; shows names only, never emails.
+  outer.get('/api/leagues', (req: Request, res: Response) => {
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    if (q.length < 2 || q.length > 80) {
+      res.json([]);
+      return;
+    }
+    res.json(
+      registry
+        .list()
+        .filter((l) => l.name.toLowerCase().includes(q) || l.slug.includes(q))
+        .slice(0, 20)
+        .map((l) => ({ slug: l.slug, name: l.name })),
+    );
+  });
+
   outer.get('/api/leagues/:slug', (req: Request, res: Response) => {
     const info = registry.get(String(req.params.slug));
     if (!info) {

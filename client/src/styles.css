@@ -3385,3 +3385,80 @@ body {
   color: #fff;
   font-weight: 600;
 }
+
+/* Front page league finder */
+.league-finder-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f2f3f1;
+  color: #11181f;
+}
+.league-finder a {
+  color: #14532d;
+  font-weight: 600;
+}
+.league-finder .muted-copy {
+  color: #46525c;
+}
+.league-finder {
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 3rem;
+  display: grid;
+  gap: 0.9rem;
+  text-align: center;
+}
+.league-finder-logo {
+  margin: 0 auto;
+}
+.league-finder h1 {
+  margin: 0;
+}
+.league-finder label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 600;
+  text-align: left;
+}
+.league-finder input {
+  font: inherit;
+  padding: 0.75rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, #c8ced6);
+}
+.league-finder-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border, #c8ced6);
+  border-radius: 8px;
+  overflow: hidden;
+  text-align: left;
+}
+.league-finder-results li + li {
+  border-top: 1px solid var(--border, #c8ced6);
+}
+.league-finder-results button {
+  width: 100%;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  padding: 0.9rem 1rem;
+  border: 0;
+  background: var(--card, #fff);
+  color: inherit;
+  min-height: 48px;
+}
+.league-finder-results button:hover,
+.league-finder-results button:focus-visible {
+  background: rgba(0, 0, 0, 0.05);
+}
+.league-finder-start {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+.switch-league {
+  text-align: center;
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.85rem;
+}

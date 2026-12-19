@@ -71,3 +71,30 @@ export function useLeagueBrand(): LeagueBrand {
   }, [slug]);
   return { isDefault: !slug, name };
 }
+
+const LAST_LEAGUE_KEY = 'oakdale.lastLeague';
+/** The original league lives at the site root and uses this slug. */
+export const DEFAULT_LEAGUE = 'oakdale';
+
+/** Where a league's pages live: Oakdale at the root, every other league under /l/<slug>. */
+export function leagueHomePath(slug: string): string {
+  return slug === DEFAULT_LEAGUE ? '/' : `/l/${slug}`;
+}
+
+/** The league this device last used, so the front page can skip the finder. */
+export function lastLeague(): string | null {
+  try {
+    const value = window.localStorage.getItem(LAST_LEAGUE_KEY);
+    return value && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberLeague(slug: string): void {
+  try {
+    window.localStorage.setItem(LAST_LEAGUE_KEY, slug);
+  } catch {
+    /* private mode or storage blocked: the finder just shows again next time */
+  }
+}

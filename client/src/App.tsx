@@ -269,6 +269,9 @@ export default function App() {
           />
         )}
         {tab === 'admin' && user?.role === 'admin' && <Admin />}
+        <p className="switch-league">
+          <a href="/?find=1">Switch league</a>
+        </p>
       </main>
 
       <nav className="tab-bar" role="tablist" aria-label="Main navigation">

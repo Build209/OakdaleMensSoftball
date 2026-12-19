@@ -174,3 +174,19 @@ describe('One login across leagues', () => {
     expect(row).toBeTruthy();
   });
 });
+
+describe('League search', () => {
+  it('finds leagues by name or address, needs two letters, and shows names only', async () => {
+    const { app } = setup();
+    await post(app, '/api/leagues', league).expect(201);
+
+    expect((await request(app).get('/api/leagues?q=tuesday')).body).toEqual([{ slug: SLUG, name: league.name }]);
+    expect((await request(app).get('/api/leagues?q=SLOWPITCH')).body).toHaveLength(1);
+    expect((await request(app).get('/api/leagues?q=oak')).body).toEqual([{ slug: 'oakdale', name: "Oakdale Men's Softball" }]);
+    expect((await request(app).get('/api/leagues?q=zzzz')).body).toEqual([]);
+    // Too short (or missing) returns nothing, so the whole list is never handed out.
+    expect((await request(app).get('/api/leagues?q=t')).body).toEqual([]);
+    expect((await request(app).get('/api/leagues')).body).toEqual([]);
+    expect(JSON.stringify((await request(app).get('/api/leagues?q=tuesday')).body)).not.toContain('boss@');
+  });
+});
