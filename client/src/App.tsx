@@ -786,9 +786,9 @@ function HomeWeekGames({ onOpenGame }: { onOpenGame: (id: string) => void }) {
                     </span>
                   )}
                   <span className="home-week-names">
-                    <span className="home-week-away">{game.awayTeamName}</span>
+                    <span className="home-week-away"><TeamBadge name={game.awayTeamName} />{game.awayTeamName}</span>
                     <span className="home-week-vs">at</span>
-                    <span className="home-week-home">{game.homeTeamName}</span>
+                    <span className="home-week-home"><TeamBadge name={game.homeTeamName} />{game.homeTeamName}</span>
                   </span>
                   <span className="home-week-chips">
                     <span className="home-week-chip">{formatGameDate(game.date)}</span>
@@ -1754,6 +1754,44 @@ function useDugoutMode(gameId: string) {
   return [open, setOpen] as const;
 }
 
+const BADGE_COLORS = [
+  '#1e4d2b',
+  '#b45309',
+  '#b42318',
+  '#1d4ed8',
+  '#4c1d95',
+  '#0e7490',
+  '#111827',
+  '#7c2d12',
+  '#a21caf',
+  '#4d7c0f',
+  '#9f1239',
+  '#155e75',
+];
+const BADGE_SKIP_WORDS = new Set(['and', 'at', 'but', 'of', 'the', 'a', 'an', 'for']);
+
+export function teamInitials(name: string): string {
+  const words = name
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter(Boolean);
+  const meaningful = words.filter((w) => /^\p{L}/u.test(w) && !BADGE_SKIP_WORDS.has(w.toLowerCase()));
+  const pool = meaningful.length ? meaningful : words;
+  if (pool.length === 0) return '?';
+  if (pool.length === 1) return pool[0].slice(0, 2).toUpperCase();
+  return (pool[0][0] + pool[1][0]).toUpperCase();
+}
+
+function TeamBadge({ name }: { name: string }) {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return (
+    <span className="team-badge" aria-hidden="true" style={{ background: BADGE_COLORS[hash % BADGE_COLORS.length] }}>
+      {teamInitials(name)}
+    </span>
+  );
+}
+
 function GameRow({ game, onOpen }: { game: Game; onOpen: (id: string) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [detail, setDetail] = useState<Game | null>(null);
@@ -1804,10 +1842,12 @@ function GameRow({ game, onOpen }: { game: Game; onOpen: (id: string) => void })
         <span className="game-ticket-body">
           <span className="home-week-names">
             <span className="home-week-away game-team">
+              <TeamBadge name={game.awayTeamName} />
               {game.awayTeamName} <AttendanceChip attendance={game.awayAttendance} />
             </span>
             <span className="home-week-vs">at</span>
             <span className="home-week-home game-team">
+              <TeamBadge name={game.homeTeamName} />
               {game.homeTeamName} <AttendanceChip attendance={game.homeAttendance} />
             </span>
           </span>
