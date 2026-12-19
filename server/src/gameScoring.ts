@@ -1,3 +1,5 @@
+import { leagueWallTimeToMs } from './leagueTime.js';
+
 /** Live scorekeeping windows: 2-hour games, plus 24 hours after the final out. */
 
 export const GAME_DURATION_MS = 2 * 60 * 60 * 1000;
@@ -97,9 +99,9 @@ export function combineGameDateTime(date: string, time: string): string | null {
 }
 
 export function scheduledStartMs(date: string, time: string): number | null {
-  const combined = combineGameDateTime(date, time);
-  if (!combined) return null;
-  const t = new Date(combined).getTime();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const clock = parseGameClock(time) ?? { hours: 0, minutes: 0 };
+  const t = leagueWallTimeToMs(date, clock.hours, clock.minutes);
   return Number.isNaN(t) ? null : t;
 }
 

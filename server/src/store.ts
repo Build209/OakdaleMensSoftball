@@ -730,6 +730,17 @@ export interface LeagueStoreOptions {
  * JSON-file LeagueStore: `null` is an in-memory DB (tests); a path opens
  * `<dir>/league.db` and one-time-imports a sibling `league.json` if present.
  */
+/** Largest single scorekeeping tap the API accepts (the app only ever sends +1 or -1). */
+const MAX_SCORE_STEP = 10;
+const MAX_INNING = 30;
+const MAX_FINAL_SCORE = 99;
+
+function checkScoreStep(step: number): void {
+  if (Math.abs(step) > MAX_SCORE_STEP) {
+    throw new Error(`delta must be between -${MAX_SCORE_STEP} and ${MAX_SCORE_STEP}`);
+  }
+}
+
 export class LeagueStore {
   private readonly db: Database.Database;
 
@@ -1439,8 +1450,15 @@ export class LeagueStore {
     if (!game) {
       throw new Error(`Unknown game: ${gameId}`);
     }
-    if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore) || homeScore < 0 || awayScore < 0) {
-      throw new Error('Scores must be non-negative numbers');
+    if (
+      !Number.isInteger(homeScore) ||
+      !Number.isInteger(awayScore) ||
+      homeScore < 0 ||
+      awayScore < 0 ||
+      homeScore > MAX_FINAL_SCORE ||
+      awayScore > MAX_FINAL_SCORE
+    ) {
+      throw new Error(`Scores must be whole numbers from 0 to ${MAX_FINAL_SCORE}`);
     }
     const now = new Date().toISOString();
     const awayLine = bumpInningLine(emptyLine(), 1, awayScore);
@@ -1647,6 +1665,7 @@ export class LeagueStore {
     if (!Number.isFinite(step) || step === 0) {
       return game;
     }
+    checkScoreStep(step);
     const now = new Date().toISOString();
     const tx = this.db.transaction(() => {
       this.ensureGameLog(gameId);
@@ -1706,6 +1725,7 @@ export class LeagueStore {
     if (!Number.isFinite(step)) {
       throw new Error('delta must be a number');
     }
+    checkScoreStep(step);
     const now = new Date().toISOString();
     const tx = this.db.transaction(() => {
       this.ensureGameLog(gameId);
@@ -1771,6 +1791,10 @@ export class LeagueStore {
     if (!Number.isFinite(step) || step === 0) {
       return game;
     }
+    checkScoreStep(step);
+    if (!Number.isInteger(inning) || inning < 1 || inning > MAX_INNING) {
+      throw new Error(`inning must be a whole number from 1 to ${MAX_INNING}`);
+    }
     const now = new Date().toISOString();
     const tx = this.db.transaction(() => {
       this.ensureGameLog(gameId);
@@ -1796,9 +1820,16 @@ export class LeagueStore {
       side === 'home' ? bumpInningLine(log.homeLine, target, step) : lineForDisplay(log.homeLine, target, awayLine);
     const awayRuns = sumLine(awayLine);
     const homeRuns = sumLine(homeLine);
-    this.db
-      .prepare('UPDATE games SET homeScore = ?, awayScore = ?, played = 1 WHERE id = ?')
-      .run(homeRuns, awayRuns, gameId);
+    if (awayRuns === 0 && homeRuns === 0) {
+      // Taking the last run back off the board must not leave a 0-0 tie in the standings.
+      this.db
+        .prepare('UPDATE games SET homeScore = NULL, awayScore = NULL, played = 0 WHERE id = ?')
+        .run(gameId);
+    } else {
+      this.db
+        .prepare('UPDATE games SET homeScore = ?, awayScore = ?, played = 1 WHERE id = ?')
+        .run(homeRuns, awayRuns, gameId);
+    }
     this.db
       .prepare(
         'UPDATE game_logs SET awayLine = ?, homeLine = ?, updatedAt = ?, updatedByUserId = ? WHERE gameId = ?',

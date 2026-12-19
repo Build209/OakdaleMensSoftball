@@ -12,6 +12,7 @@ import {
   isAtBatResult,
   isHitResult,
   normalizePlayResult,
+  scheduledStartMs,
   scoringWindow,
   stepBatterIndex,
   stepHalfInning,
@@ -158,5 +159,36 @@ describe('canScoreLiveGame', () => {
     const locked = scoringWindow(START, null, START + GAME_DURATION_MS + SCORING_GRACE_MS);
     expect(canScoreLiveGame(locked, true)).toBe(true);
     expect(canScoreLiveGame(locked, false)).toBe(false);
+  });
+});
+
+describe('scheduledStartMs (league time zone)', () => {
+  const iso = (date: string, time: string) => new Date(scheduledStartMs(date, time)!).toISOString();
+
+  it('reads game times as Pacific time, whatever the server clock is set to', () => {
+    // 6:00 PM PST (UTC-8) in winter, 6:00 PM PDT (UTC-7) in summer.
+    expect(iso('2026-12-23', '6:00 PM')).toBe('2026-12-24T02:00:00.000Z');
+    expect(iso('2027-03-17', '6:00 PM')).toBe('2027-03-18T01:00:00.000Z');
+    expect(iso('2027-07-07', '7:30 PM')).toBe('2027-07-08T02:30:00.000Z');
+    expect(iso('2026-12-23', '18:00')).toBe('2026-12-24T02:00:00.000Z');
+  });
+
+  it('keeps the right offset across the daylight-saving change days', () => {
+    // Spring forward 2027-03-14 at 2 AM, fall back 2027-11-07 at 2 AM.
+    expect(iso('2027-03-14', '6:00 PM')).toBe('2027-03-15T01:00:00.000Z');
+    expect(iso('2027-03-13', '6:00 PM')).toBe('2027-03-14T02:00:00.000Z');
+    expect(iso('2027-11-07', '6:00 PM')).toBe('2027-11-08T02:00:00.000Z');
+    expect(iso('2027-11-06', '6:00 PM')).toBe('2027-11-07T01:00:00.000Z');
+  });
+
+  it('returns null for a malformed date and midnight for an unreadable time', () => {
+    expect(scheduledStartMs('Dec 23', '6:00 PM')).toBeNull();
+    expect(iso('2026-12-23', 'TBD')).toBe('2026-12-23T08:00:00.000Z');
+  });
+
+  it('opens the scoring window at the real first pitch', () => {
+    const start = scheduledStartMs('2026-12-23', '6:00 PM')!;
+    expect(scoringWindow(start, null, start - 1).phase).toBe('upcoming');
+    expect(scoringWindow(start, null, start).phase).toBe('live');
   });
 });

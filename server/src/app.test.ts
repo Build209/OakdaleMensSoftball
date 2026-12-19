@@ -540,6 +540,70 @@ describe('Live game log', () => {
     expect(anon.body[0].scoring.canScore).toBe(false);
   });
 
+  it('rejects oversized scorekeeping input instead of grinding the server', async () => {
+    const { app } = makeApp();
+    const admin = await loginAs(app, 'admin@oakdale.local', 'admin-password');
+    const gen = await admin.post('/api/schedule/generate').send({ startDate: '2027-05-05' });
+    const game = (gen.body as Array<{ id: string }>)[0];
+    await admin.post(`/api/games/${game.id}/scorelog/start`);
+
+    for (const [path, body] of [
+      ['stat', { side: 'home', stat: 'hits', delta: 1000000 }],
+      ['stat', { side: 'home', stat: 'runs', delta: -1000000 }],
+      ['outs', { delta: 1000000 }],
+      ['inning', { side: 'home', inning: 1, delta: 1000000 }],
+      ['inning', { side: 'home', inning: 1000000000, delta: 1 }],
+      ['inning', { side: 'home', inning: 0, delta: 1 }],
+      ['inning', { side: 'home', inning: 2.5, delta: 1 }],
+    ] as const) {
+      const res = await admin.post(`/api/games/${game.id}/scorelog/${path}`).send(body);
+      expect(res.status, `${path} ${JSON.stringify(body)}`).toBe(400);
+    }
+    const after = await admin.get(`/api/games/${game.id}`);
+    expect(after.body.box.homeRuns).toBe(0);
+    expect(after.body.box.awayRuns).toBe(0);
+    expect(after.body.box.homeLine).toHaveLength(7);
+    expect(after.body.plays).toHaveLength(0);
+  });
+
+  it('only accepts whole-number final scores from 0 to 99', async () => {
+    const { app } = makeApp();
+    const admin = await loginAs(app, 'admin@oakdale.local', 'admin-password');
+    const gen = await admin.post('/api/schedule/generate').send({ startDate: '2027-05-05' });
+    const game = (gen.body as Array<{ id: string }>)[0];
+    for (const bad of [
+      { homeScore: 5.5, awayScore: 3 },
+      { homeScore: 100, awayScore: 3 },
+      { homeScore: -1, awayScore: 3 },
+      { homeScore: 'abc', awayScore: 3 },
+    ]) {
+      const res = await admin.post(`/api/games/${game.id}/result`).send(bad);
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+    }
+    const ok = await admin.post(`/api/games/${game.id}/result`).send({ homeScore: 12, awayScore: 0 });
+    expect(ok.status).toBe(200);
+    expect(ok.body.homeScore).toBe(12);
+  });
+
+  it('takes a game back off the standings when the last run is removed', async () => {
+    const { app } = makeApp();
+    const admin = await loginAs(app, 'admin@oakdale.local', 'admin-password');
+    const gen = await admin.post('/api/schedule/generate').send({ startDate: '2027-05-05' });
+    const game = (gen.body as Array<{ id: string }>)[0];
+    await admin.post(`/api/games/${game.id}/scorelog/start`);
+    const up = await admin.post(`/api/games/${game.id}/scorelog/stat`).send({ side: 'home', stat: 'runs', delta: 1 });
+    expect(up.body.played).toBe(true);
+    const down = await admin.post(`/api/games/${game.id}/scorelog/stat`).send({ side: 'home', stat: 'runs', delta: -1 });
+    expect(down.status).toBe(200);
+    expect(down.body.played).toBe(false);
+    expect(down.body.homeScore).toBeNull();
+    const standings = await request(app).get('/api/standings');
+    for (const row of standings.body as Array<{ gamesPlayed?: number; gp?: number; ties?: number; t?: number }>) {
+      expect(row.gamesPlayed ?? row.gp ?? 0).toBe(0);
+      expect(row.ties ?? row.t ?? 0).toBe(0);
+    }
+  });
+
   it('lets a manager start and keep score only on their own game', async () => {
     const { app, store } = makeApp();
     const admin = await loginAs(app, 'admin@oakdale.local', 'admin-password');
