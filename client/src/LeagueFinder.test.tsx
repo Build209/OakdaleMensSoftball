@@ -405,3 +405,34 @@ describe('which league is "mine"', () => {
     await waitFor(() => expect(lastLeague()).toBe('oakdale'));
   });
 });
+
+describe('LeagueFinder sign in', () => {
+  function finderFetch() {
+    mockFetch((url) => {
+      if (url.includes('/api/platform')) return { body: { signupOpen: false, welcome: 'Hi', owner: false } };
+      if (url.includes('/api/auth/me')) return { status: 401, body: { error: 'Not signed in' } };
+      return { body: [] };
+    });
+  }
+
+  it('has a Sign in button at the top that opens the Oakdale sign-in window', async () => {
+    finderFetch();
+    render(
+      <AuthProvider>
+        <LeagueFinder />
+      </AuthProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText(/Signing in to/)).toBeTruthy();
+    expect(screen.getByLabelText('Email')).toBeTruthy();
+    // Sign-in only: new accounts are made inside a league, not from the front page.
+    expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull();
+  });
+
+  it('shows no sign-in button when rendered without an account provider', async () => {
+    finderFetch();
+    render(<LeagueFinder />);
+    await screen.findByText('Find your league');
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+  });
+});

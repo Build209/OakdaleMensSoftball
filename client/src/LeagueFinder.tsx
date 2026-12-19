@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { api, type LeagueSummary } from './api';
+import { AuthModal } from './App';
+import { useOptionalAuth } from './auth';
 import LeagueAvatar from './LeagueAvatar';
 import { leagueBrowsePath } from './league';
 import { formatMiles, sortNearest, type Position } from './nearMe';
@@ -9,6 +11,9 @@ const LeagueMap = lazy(() => import('./LeagueMap'));
 
 /** The front page for someone with no league yet: welcome, find a league, or start one. */
 export default function LeagueFinder() {
+  const auth = useOptionalAuth();
+  const signedInUser = auth?.user ?? null;
+  const [authOpen, setAuthOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<LeagueSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -33,7 +38,8 @@ export default function LeagueFinder() {
         setOwner(Boolean(p.owner));
       })
       .catch(() => setWelcome(''));
-  }, []);
+    // Signing in or out changes whether this person is the platform owner.
+  }, [signedInUser?.id]);
 
   const term = query.trim();
   useEffect(() => {
@@ -109,6 +115,27 @@ export default function LeagueFinder() {
 
   return (
     <div className="league-finder-page">
+      {auth && (
+        <div className="league-finder-top">
+          {signedInUser ? (
+            <>
+              <a className="league-finder-open" href="/?open=1">
+                Open Oakdale
+              </a>
+              <button type="button" className="league-finder-signin" onClick={() => void auth.logout()}>
+                Sign out
+              </button>
+            </>
+          ) : (
+            <button type="button" className="league-finder-signin" onClick={() => setAuthOpen(true)}>
+              Sign in
+            </button>
+          )}
+        </div>
+      )}
+      {authOpen && auth && (
+        <AuthModal onClose={() => setAuthOpen(false)} initialMode="login" loginOnly leagueName="Oakdale Mens Softball League" />
+      )}
       <main className="league-finder">
         <img className="league-finder-logo" src="/app-icon.svg" alt="" width="56" height="56" />
 

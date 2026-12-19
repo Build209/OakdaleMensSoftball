@@ -19,14 +19,16 @@ const isLeaguesPage = barePath === '/leagues';
 const isFrontPage = barePath === '';
 const isStartPage = barePath === '/start-a-league';
 
-const app = (
-  <AuthProvider>
-    <App />
-  </AuthProvider>
-);
+const app = <App />;
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {isLeaguesPage ? <LeaguesPage /> : isStartPage ? <StartLeaguePage /> : isFrontPage ? <RootGate>{app}</RootGate> : app}
+    {isLeaguesPage ? <LeaguesPage /> : isStartPage ? <StartLeaguePage /> : isFrontPage ? (
+      <AuthProvider>
+        <RootGate>{app}</RootGate>
+      </AuthProvider>
+    ) : (
+      <AuthProvider>{app}</AuthProvider>
+    )}
   </React.StrictMode>,
 );

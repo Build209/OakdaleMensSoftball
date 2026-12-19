@@ -334,7 +334,7 @@ function AuthControl({ onSignIn, onEditProfile }: { onSignIn: () => void; onEdit
   );
 }
 
-function AuthModal({
+export function AuthModal({
   onClose,
   initialMode = 'login',
   loginOnly = false,
