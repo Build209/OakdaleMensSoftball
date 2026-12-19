@@ -166,7 +166,7 @@ export default function LeagueFinder() {
         )}
 
         <section className="league-finder-start" aria-labelledby="run-league">
-          <h2 id="run-league">Run a league?</h2>
+          <h2 id="run-league">Don't see your local league? Create one here!</h2>
           <p className="muted-copy">See what you get when you put your league on the app.</p>
           <a className="league-finder-start-btn" href="/start-a-league">
             Create a league
