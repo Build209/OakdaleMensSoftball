@@ -1,3 +1,4 @@
+import { cityCoordinates } from './geo.js';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -24,6 +25,9 @@ export interface LeagueInfo {
   /** Two-letter US state code. */
   state: string | null;
   description: string | null;
+  /** City-level map position, worked out from city and state. Null when the city is not recognized. */
+  lat: number | null;
+  lng: number | null;
 }
 
 export interface CreateLeagueInput {
@@ -102,6 +106,9 @@ export class LeagueRegistry {
     for (const col of ['city', 'state', 'description']) {
       if (!columns.includes(col)) this.dir.exec(`ALTER TABLE leagues ADD COLUMN ${col} TEXT`);
     }
+    for (const col of ['lat', 'lng']) {
+      if (!columns.includes(col)) this.dir.exec(`ALTER TABLE leagues ADD COLUMN ${col} REAL`);
+    }
     this.dir
       .prepare('INSERT OR IGNORE INTO leagues (slug, name, ownerEmail, createdAt) VALUES (?, ?, NULL, ?)')
       .run(DEFAULT_LEAGUE_SLUG, opts.defaultName ?? "Oakdale Men's Softball", new Date().toISOString());
@@ -109,6 +116,14 @@ export class LeagueRegistry {
     this.dir
       .prepare("UPDATE leagues SET city = 'Oakdale', state = 'CA' WHERE slug = ? AND city IS NULL AND state IS NULL")
       .run(DEFAULT_LEAGUE_SLUG);
+    // Give every league with a city a map position (new leagues get one when created).
+    const unplaced = this.dir
+      .prepare('SELECT slug, city, state FROM leagues WHERE lat IS NULL AND city IS NOT NULL')
+      .all() as Array<{ slug: string; city: string; state: string | null }>;
+    for (const row of unplaced) {
+      const at = cityCoordinates(row.city, row.state);
+      if (at) this.dir.prepare('UPDATE leagues SET lat = ?, lng = ? WHERE slug = ?').run(at.lat, at.lng, row.slug);
+    }
     this.dir.exec('CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
     this.identities = new IdentityDirectory(this.dir);
     linkExistingAccounts(defaultStore, this.identities);
@@ -213,6 +228,7 @@ export class LeagueRegistry {
     if (city.length < 2 || city.length > 60) throw new LeagueError('Enter the city the league plays in');
     const state = normalizeState(input.state ?? '');
     if (!state) throw new LeagueError('Choose the state the league plays in');
+    const place = cityCoordinates(city, state);
     const description = (input.description ?? '').trim();
     if (description.length > 120) throw new LeagueError('Description must be 120 characters or fewer');
     // Someone who already has a login uses it, so a league can never be created over another person's email.
@@ -226,9 +242,9 @@ export class LeagueRegistry {
     try {
       this.dir
         .prepare(
-          'INSERT INTO leagues (slug, name, ownerEmail, createdAt, city, state, description) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO leagues (slug, name, ownerEmail, createdAt, city, state, description, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(slug, name, email, createdAt, city, state, description || null);
+        .run(slug, name, email, createdAt, city, state, description || null, place?.lat ?? null, place?.lng ?? null);
     } catch {
       throw new LeagueError('That web address is already taken', 409);
     }

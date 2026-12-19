@@ -119,12 +119,14 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
 
   // The public league list, A to Z, narrowed by ?q= (name, address, city, state, description).
   // Public details only, never emails. Capped so one request cannot grow without bound.
-  const publicLeague = (l: { slug: string; name: string; city: string | null; state: string | null; description: string | null }) => ({
+  const publicLeague = (l: { slug: string; name: string; city: string | null; state: string | null; description: string | null; lat?: number | null; lng?: number | null }) => ({
     slug: l.slug,
     name: l.name,
     city: l.city,
     state: l.state,
     description: l.description,
+    lat: l.lat ?? null,
+    lng: l.lng ?? null,
   });
   outer.get('/api/leagues', (req: Request, res: Response) => {
     const q = String(req.query.q ?? '').trim().slice(0, 80);

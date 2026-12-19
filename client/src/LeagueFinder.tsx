@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { api, type LeagueSummary } from './api';
 import { leagueBrowsePath } from './league';
 
 const WELCOME_MAX = 600;
+const LeagueMap = lazy(() => import('./LeagueMap'));
 
 /** The front page for someone with no league yet: welcome, find a league, or start one. */
 export default function LeagueFinder() {
@@ -15,6 +16,7 @@ export default function LeagueFinder() {
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [view, setView] = useState<'list' | 'map'>('list');
 
   useEffect(() => {
     api
@@ -144,6 +146,28 @@ export default function LeagueFinder() {
         </form>
         {failed && <p className="error">Could not search right now. Check your connection and try again.</p>}
         {results && results.length > 0 && (
+          <div className="league-finder-views" role="group" aria-label="How to show leagues">
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+              List
+            </button>
+            <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>
+              Map
+            </button>
+          </div>
+        )}
+        {results && results.length > 0 && view === 'map' && (
+          <>
+            <Suspense fallback={<p className="muted-copy">Loading map…</p>}>
+              <LeagueMap leagues={results} onOpen={choose} />
+            </Suspense>
+            {results.some((l) => typeof l.lat !== 'number') && (
+              <p className="muted-copy">
+                Leagues whose city we could not place are only in the list: switch to List to see every league.
+              </p>
+            )}
+          </>
+        )}
+        {results && results.length > 0 && view === 'list' && (
           <ul className="league-finder-results">
             {results.map((league) => (
               <li key={league.slug}>

@@ -3711,3 +3711,51 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* League finder: list/map switch and map */
+.league-finder-views {
+  display: flex;
+  width: fit-content;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.league-finder-views button {
+  background: #fff;
+  border: none;
+  padding: 0.4rem 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--navy);
+}
+
+.league-finder-views button[aria-pressed='true'] {
+  background: var(--navy);
+  color: #fff;
+}
+
+.league-map {
+  height: 340px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  margin-bottom: 0.75rem;
+  z-index: 0;
+}
+
+.league-pin {
+  background: none;
+  border: none;
+}
+
+.league-pin-popup button {
+  margin-top: 0.4rem;
+  background: var(--navy);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.35rem 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}

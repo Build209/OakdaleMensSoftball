@@ -316,6 +316,8 @@ describe('League list and search', () => {
       city: 'Reno',
       state: 'NV',
       description: 'Sunday co-ed slowpitch',
+      lat: expect.any(Number), // Reno, NV is on the map
+      lng: expect.any(Number),
     });
 
     const names = async (q: string) =>
@@ -408,5 +410,37 @@ describe('Front-page welcome message', () => {
     const cookie = res.headers['set-cookie'] as unknown as string[];
     expect((await request(app).get('/api/platform').set('Cookie', cookie)).body.owner).toBe(false);
     await request(app).put('/api/platform/welcome').set('Cookie', cookie).send({ text: 'Nope' }).expect(403);
+  });
+});
+
+describe('Map positions', () => {
+  it('places leagues by city and state and leaves unknown cities off the map', async () => {
+    const { app } = setup();
+    await post(app, '/api/leagues', league).expect(201);
+    await post(app, '/api/leagues', {
+      ...league,
+      name: 'Nowhere Ballclub',
+      adminEmail: 'other@example.com',
+      city: 'Zzyzxville',
+    }).expect(201);
+    const list = (await request(app).get('/api/leagues')).body as Array<{ slug: string; lat: number | null; lng: number | null }>;
+    const by = (slug: string) => list.find((l) => l.slug === slug)!;
+    expect(by('oakdale').lat).toBeCloseTo(37.77, 1);
+    expect(by('oakdale').lng).toBeCloseTo(-120.85, 1);
+    expect(by(SLUG).lat).toBeCloseTo(37.64, 1); // Modesto, CA
+    expect(by('nowhere-ballclub').lat).toBeNull();
+    const one = (await request(app).get(`/api/leagues/${SLUG}`)).body;
+    expect(one.lat).toBeCloseTo(37.64, 1);
+    expect(JSON.stringify(list)).not.toContain('@'); // still no emails
+  });
+
+  it('matches city names the way people type them', async () => {
+    const { cityCoordinates } = await import('./geo.js');
+    expect(cityCoordinates('modesto', 'ca')).not.toBeNull();
+    expect(cityCoordinates('  Modesto, CA ', 'CA')).not.toBeNull();
+    expect(cityCoordinates('Saint Louis', 'MO')).toEqual(cityCoordinates('St. Louis', 'MO'));
+    expect(cityCoordinates('Modesto', 'TX')).toBeNull();
+    expect(cityCoordinates('Modesto', 'ZZ')).toBeNull();
+    expect(cityCoordinates('', 'CA')).toBeNull();
   });
 });

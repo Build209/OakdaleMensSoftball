@@ -1,5 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('./LeagueMap', () => ({
+  default: ({ leagues, onOpen }: { leagues: Array<{ slug: string; name: string }>; onOpen: (l: { slug: string }) => void }) => (
+    <div role="region" aria-label="Map of leagues">
+      {leagues.map((l) => (
+        <button key={l.slug} onClick={() => onOpen(l)}>
+          Pin {l.name}
+        </button>
+      ))}
+    </div>
+  ),
+}));
 import LeagueFinder from './LeagueFinder';
 import StartLeaguePage from './StartLeaguePage';
 import RootGate from './RootGate';
@@ -55,6 +66,37 @@ describe('league memory', () => {
   });
 });
 
+describe('LeagueFinder map view', () => {
+  it('switches between the list and a map, and a pin opens that league', async () => {
+    mockFetch((url) => {
+      if (url.includes('/api/platform')) return { body: { signupOpen: false, welcome: 'Hi', owner: false } };
+      return {
+        body: [
+          { slug: 'oakdale', name: "Oakdale Men's Softball", city: 'Oakdale', state: 'CA', lat: 37.77, lng: -120.85 },
+          { slug: 'unplaced', name: 'Unplaced League', city: 'Zzyzxville', state: 'CA', lat: null, lng: null },
+        ],
+      };
+    });
+    render(
+      <AuthProvider>
+        <LeagueFinder />
+      </AuthProvider>,
+    );
+    expect(await screen.findByRole('button', { name: /Oakdale Men's Softball/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('region', { name: 'Map of leagues' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+    expect(await screen.findByRole('region', { name: 'Map of leagues' })).toBeInTheDocument();
+    expect(screen.getByText(/only in the list/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: "Pin Oakdale Men's Softball" }));
+    expect(assign).toHaveBeenCalledWith('/?open=1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    expect(await screen.findByText('Unplaced League')).toBeInTheDocument();
+  });
+});
+
 describe('LeagueFinder', () => {
   it('shows the full list straight away, then narrows it when searching', async () => {
     const asked: string[] = [];
@@ -72,12 +114,14 @@ describe('LeagueFinder', () => {
     });
     render(<LeagueFinder />);
     expect(screen.getByLabelText(/Search leagues/i)).toBeInTheDocument();
-    const buttons = await screen.findAllByRole('button');
+    const buttons = (await screen.findAllByRole('button')).filter((b) => !['List', 'Map'].includes(b.textContent ?? ''));
     expect(buttons.map((b) => b.textContent)).toEqual(['Alpha League', 'Friday Night Slowpitch']);
     fireEvent.change(screen.getByLabelText(/Search leagues/i), {
       target: { value: 'fri' },
     });
-    await waitFor(() => expect(screen.getAllByRole('button')).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getAllByRole('button').filter((b) => !['List', 'Map'].includes(b.textContent ?? ''))).toHaveLength(1),
+    );
     expect(asked).toContain('/api/leagues?q=fri');
   });
 

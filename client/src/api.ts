@@ -480,6 +480,9 @@ export interface LeagueSummary {
   city?: string | null;
   state?: string | null;
   description?: string | null;
+  /** City-level map position; null when the city is not recognized. */
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface CreateLeagueInput {
