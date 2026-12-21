@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, type Game, type ManagerAuthorization, type Notice, type Team } from './api';
 import { useAuth } from './auth';
 import { fileToLogoDataUrl } from './image';
+import { enablePush, forgetThisDevice, getPushStatus, type PushStatus } from './push';
 import LeagueAvatar from './LeagueAvatar';
 import {
   currentLeagueSlug,
@@ -795,6 +796,54 @@ export function NoticeComposer({ onSent, refresh = 0 }: { onSent?: () => void; r
   );
 }
 
+/** Turns phone or browser alerts on for this device. Messages always show on the home screen either way. */
+export function PhoneAlerts() {
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function refresh() {
+    getPushStatus().then(setStatus).catch(() => undefined);
+  }
+  useEffect(refresh, []);
+
+  async function toggle() {
+    if (!status) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (status.on) await forgetThisDevice();
+      else await enablePush();
+      refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!status) return null;
+  if (status.support === 'needs-install') {
+    return (
+      <p className="field-hint phone-alerts">
+        To get alerts on an iPhone or iPad, add this app to your Home Screen (Share, then Add to Home Screen) and open it from there.
+      </p>
+    );
+  }
+  if (status.support === 'unsupported' || !status.serverReady) return null;
+  return (
+    <div className="phone-alerts">
+      <button type="button" className="primary-btn" onClick={toggle} disabled={busy}>
+        {busy ? 'Working…' : status.on ? 'Turn off phone alerts on this device' : 'Turn on phone alerts'}
+      </button>
+      {status.permission === 'denied' && !status.on && (
+        <p className="field-hint">Alerts are blocked for this site. Allow notifications in your browser or phone settings, then try again.</p>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
 /** League and team messages on the home screen, with the person's alert opt-out. */
 export function NoticeFeed() {
   const { user } = useAuth();
@@ -856,6 +905,7 @@ export function NoticeFeed() {
         </label>
       </div>
       {muted && <p className="field-hint">Alerts are off. Messages still show here.</p>}
+      <PhoneAlerts />
       {notices.length === 0 ? (
         <p className="member-empty">No messages right now.</p>
       ) : (

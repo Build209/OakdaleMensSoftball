@@ -3968,3 +3968,7 @@ body {
   display: block;
   margin: 0 auto 0.5rem;
 }
+
+.phone-alerts {
+  margin: 0.5rem 0 0.75rem;
+}

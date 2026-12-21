@@ -70,6 +70,7 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
         sessionSecret: leagueSecret(master, slug),
         cookieName: `${SESSION_COOKIE}_${slug}`,
         leagueName: info?.name,
+        basePath: `/l/${slug}`,
         // Never notify the Oakdale commissioner about another league's sign-ups.
         notifyEmail: '',
         adminEmail: info?.ownerEmail ?? '',

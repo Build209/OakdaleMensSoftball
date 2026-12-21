@@ -6,6 +6,7 @@ import { LeagueRegistry } from './leagues.js';
 import { LeagueStore } from './store.js';
 import { seedDemoUsers } from './demoUsers.js';
 import { startLeagueBackups } from './backup.js';
+import { createPushService } from './push.js';
 import { collectNotifyEmails, createMailer, publicAppUrlFrom } from './mailer.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -109,8 +110,14 @@ if (adminPasswordChanged) {
   const hash = store.getPasswordHash(adminEmail);
   if (hash) registry.identities.setHash(adminEmail, adminName, hash);
 }
+// Phone and browser alerts. The keys are made once and kept in the data folder; set PUSH_DISABLED=true to turn alerts off.
+const pushService =
+  process.env.PUSH_DISABLED === 'true'
+    ? undefined
+    : createPushService(dataDir, process.env.PUSH_CONTACT || process.env.PUBLIC_APP_URL || adminEmail);
 const app = createPlatformApp(registry, {
   clientDist,
+  pushService,
   sessionSecret: sessionSecret || randomBytes(32).toString('hex'),
   secureCookies: process.env.NODE_ENV === 'production' && process.env.INSECURE_COOKIES !== 'true',
   mailer,

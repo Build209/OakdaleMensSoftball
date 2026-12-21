@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, type User } from './api';
 import { DEFAULT_LEAGUE, currentLeagueSlug, rememberLeague } from './league';
+import { forgetThisDevice } from './push';
 
 interface AuthState {
   user: User | null;
@@ -43,6 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await api.register(email, name, password));
   };
   const logout = async () => {
+    // Stop alerts for this person on this device (best effort; signing out must never get stuck on it).
+    await forgetThisDevice().catch(() => undefined);
     await api.logout();
     setUser(null);
   };

@@ -3,7 +3,7 @@ import cookieParser from 'cookie-parser';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { LeagueStore, MANAGERS_PER_TEAM } from './store.js';
-import type { Game, LandingContent, PublicUser, TeamAttendance } from './types.js';
+import type { Game, LandingContent, Notice, PublicUser, TeamAttendance } from './types.js';
 import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_MS,
@@ -21,6 +21,7 @@ import {
 } from './gameScoring.js';
 import { FailureLimiter } from './rateLimit.js';
 import { corsFor, jsonErrorHandler, securityHeaders } from './security.js';
+import { parseSubscription, shortenForAlert, type PushService } from './push.js';
 import type { IdentityDirectory } from './identities.js';
 import { queuePlayerStatsSheetSync, registerPlayerStatsSheetRoutes } from './playerStatsSheetApi.js';
 import {
@@ -58,6 +59,10 @@ export interface AppOptions {
   /** Where this league's field address is kept (the platform provides it). */
   setFieldAddress?: (value: unknown) => void;
   getFieldAddress?: () => string | null;
+  /** Sends phone and browser alerts. Without it the alert routes say they are off. */
+  pushService?: PushService;
+  /** Where this league lives on the site ('' for Oakdale, '/l/<slug>' for the others), so a tapped alert opens it. */
+  basePath?: string;
 }
 
 // Augment Express Request with the authenticated user.
@@ -744,6 +749,66 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
 
   // ---- Notices: commissioner -> whole league, manager -> own team ----------
 
+  // Alerts go to everyone the message is for, except the sender and anyone who turned alerts off.
+  // The notice already shows on every home screen; this only adds the phone or browser alert.
+  async function deliverNoticePush(notice: Notice): Promise<void> {
+    const push = options.pushService;
+    if (!push) return;
+    try {
+      const recipients = store
+        .listUsers()
+        .filter((u) => u.id !== notice.authorId)
+        .filter((u) => (notice.scope === 'league' ? true : u.teamId === notice.teamId))
+        .filter((u) => !store.isNoticeMuted(u.id))
+        .map((u) => u.id);
+      const payload = {
+        title: notice.scope === 'team' ? `${options.leagueName ?? "Oakdale Men's Softball"} · team` : (options.leagueName ?? "Oakdale Men's Softball"),
+        body: shortenForAlert(`${notice.authorName}: ${notice.text}`),
+        url: `${options.basePath ?? ''}/`,
+        tag: `notice-${notice.id}`,
+      };
+      for (const sub of store.listPushSubscriptionsFor(recipients)) {
+        const result = await push.send(sub, payload);
+        if (result === 'gone') store.forgetPushEndpoint(sub.endpoint);
+      }
+    } catch (err) {
+      console.error('[oakdale-softball] push delivery failed:', (err as Error).message);
+    }
+  }
+
+  // `subscribed` says whether the device named in ?endpoint= is already set up for this person.
+  api.get('/push/config', requireAuth, (req: Request, res: Response) => {
+    const endpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint : '';
+    res.json({
+      publicKey: options.pushService?.publicKey ?? null,
+      subscribed: endpoint.length > 0 && endpoint.length <= 600 && store.hasPushSubscription(req.user!.id, endpoint),
+    });
+  });
+
+  api.post('/push/subscribe', requireAuth, (req: Request, res: Response) => {
+    if (!options.pushService) {
+      res.status(503).json({ error: 'Alerts are not available right now' });
+      return;
+    }
+    const sub = parseSubscription(req.body);
+    if (!sub) {
+      res.status(400).json({ error: 'That device cannot receive alerts' });
+      return;
+    }
+    store.addPushSubscription(req.user!.id, sub);
+    res.status(201).json({ ok: true });
+  });
+
+  api.post('/push/unsubscribe', requireAuth, (req: Request, res: Response) => {
+    const endpoint = (req.body ?? {}).endpoint;
+    if (typeof endpoint !== 'string' || endpoint.length > 600) {
+      res.status(400).json({ error: 'Missing device' });
+      return;
+    }
+    store.removePushSubscription(req.user!.id, endpoint);
+    res.json({ ok: true });
+  });
+
   api.get('/notices', requireAuth, (req: Request, res: Response) => {
     const user = req.user!;
     res.json({
@@ -782,6 +847,7 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
     }
     try {
       const notice = store.addNotice({ scope, teamId, authorId: user.id, authorName: user.name, text });
+      void deliverNoticePush(notice);
       res.status(201).json(notice);
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });

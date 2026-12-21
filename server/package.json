@@ -15,7 +15,8 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "express": "^4.21.1",
-    "nodemailer": "^10.6.7"
+    "nodemailer": "^10.6.7",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

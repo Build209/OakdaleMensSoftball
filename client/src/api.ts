@@ -684,6 +684,16 @@ export const api = {
   setNoticesMuted: (muted: boolean) =>
     request<{ muted: boolean }>('/api/notices/preferences', { method: 'PUT', body: JSON.stringify({ muted }) }),
 
+  // Phone and browser alerts
+  getPushConfig: (endpoint?: string) =>
+    request<{ publicKey: string | null; subscribed: boolean }>(
+      `/api/push/config${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ''}`,
+    ),
+  subscribePush: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    request<{ ok: boolean }>('/api/push/subscribe', { method: 'POST', body: JSON.stringify(subscription) }),
+  unsubscribePush: (endpoint: string) =>
+    request<{ ok: boolean }>('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) }),
+
   // Team group chat
   getTeamMessages: (teamId: string) => request<TeamMessage[]>(`/api/teams/${teamId}/messages`),
   sendTeamMessage: (teamId: string, text: string) =>

@@ -258,6 +258,14 @@ CREATE TABLE IF NOT EXISTS notice_prefs (
   userId TEXT PRIMARY KEY,
   muted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  userId TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  createdAt TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions (userId);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -2645,6 +2653,51 @@ export class LeagueStore {
 
   deleteNotice(id: string): void {
     this.db.prepare('DELETE FROM notices WHERE id = ?').run(id);
+  }
+
+  // ---- Phone and browser alerts (web push) ------------------------------------
+
+  /** Saves a device for alerts. One device belongs to one person; each person keeps their newest few. */
+  addPushSubscription(userId: string, sub: { endpoint: string; p256dh: string; auth: string }, maxPerUser = 5): void {
+    this.db
+      .prepare(
+        `INSERT INTO push_subscriptions (endpoint, userId, p256dh, auth, createdAt)
+         VALUES (@endpoint, @userId, @p256dh, @auth, @createdAt)
+         ON CONFLICT(endpoint) DO UPDATE SET userId = excluded.userId, p256dh = excluded.p256dh, auth = excluded.auth`,
+      )
+      .run({ ...sub, userId, createdAt: new Date().toISOString() });
+    this.db
+      .prepare(
+        `DELETE FROM push_subscriptions WHERE userId = ? AND endpoint NOT IN (
+           SELECT endpoint FROM push_subscriptions WHERE userId = ? ORDER BY createdAt DESC, rowid DESC LIMIT ?)`,
+      )
+      .run(userId, userId, maxPerUser);
+  }
+
+  /** Forgets one device, but only if it belongs to this person. */
+  removePushSubscription(userId: string, endpoint: string): boolean {
+    return this.db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND userId = ?').run(endpoint, userId).changes > 0;
+  }
+
+  /** Used when a device reports it is gone. */
+  forgetPushEndpoint(endpoint: string): void {
+    this.db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint);
+  }
+
+  hasPushSubscription(userId: string, endpoint: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM push_subscriptions WHERE endpoint = ? AND userId = ?').get(endpoint, userId));
+  }
+
+  countPushSubscriptions(userId: string): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE userId = ?').get(userId) as { n: number }).n;
+  }
+
+  listPushSubscriptionsFor(userIds: string[]): { userId: string; endpoint: string; p256dh: string; auth: string }[] {
+    if (userIds.length === 0) return [];
+    const marks = userIds.map(() => '?').join(',');
+    return this.db
+      .prepare(`SELECT userId, endpoint, p256dh, auth FROM push_subscriptions WHERE userId IN (${marks})`)
+      .all(...userIds) as { userId: string; endpoint: string; p256dh: string; auth: string }[];
   }
 
   /** True when the person turned off alerts. Notices still show on their home screen. */
