@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { createPortal } from 'react-dom';
 import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
-import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools, SetupChecklist, WhereWePlayCard } from './CommissionerTools';
+import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, PhoneAlerts, ScheduleTools, SetupChecklist, WhereWePlayCard } from './CommissionerTools';
 import LeagueAvatar from './LeagueAvatar';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
@@ -593,6 +593,11 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
               </select>
             </label>
           )}
+          <div className="field">
+            Phone alerts
+            <PhoneAlerts />
+            <p className="muted-copy field-hint">League and team messages show up as alerts on this device.</p>
+          </div>
           {error && <p className="error inline-error">{error}</p>}
           <button className="primary-btn" type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save profile'}
