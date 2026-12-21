@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { createApp, type AppOptions } from './app.js';
+import { corsFor, jsonErrorHandler, securityHeaders } from './security.js';
 import { SESSION_COOKIE, verifySessionToken } from './auth.js';
 import { DEFAULT_LEAGUE_SLUG, LeagueError, type LeagueRegistry } from './leagues.js';
 import { publicAppUrlFrom } from './mailer.js';
@@ -35,6 +35,9 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
   const secureCookies = options.secureCookies ?? false;
   const outer = express();
   if (secureCookies) outer.set('trust proxy', 1);
+  outer.disable('x-powered-by');
+  outer.use(securityHeaders({ hsts: secureCookies }));
+  outer.use(corsFor(process.env.CORS_ORIGINS));
 
   const defaultStore = registry.getStore(DEFAULT_LEAGUE_SLUG)!;
   // One shared login and one shared sign-in limiter, so every league accepts the same account
@@ -85,8 +88,6 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
     windowMs: 3600_000,
   });
   const json = express.json({ limit: '10kb' });
-
-  outer.use('/api/leagues', cors({ origin: true, credentials: true }));
 
   // The platform owner is the Oakdale admin account whose email is ADMIN_EMAIL (that is David). No league
   // commissioner or other admin counts, so nobody else can change the front-page welcome.
@@ -268,5 +269,6 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
   });
 
   outer.use(defaultApp);
+  outer.use(jsonErrorHandler);
   return outer;
 }

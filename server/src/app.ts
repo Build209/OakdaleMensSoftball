@@ -1,5 +1,4 @@
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,6 +20,7 @@ import {
   type ScoreStat,
 } from './gameScoring.js';
 import { FailureLimiter } from './rateLimit.js';
+import { corsFor, jsonErrorHandler, securityHeaders } from './security.js';
 import type { IdentityDirectory } from './identities.js';
 import { queuePlayerStatsSheetSync, registerPlayerStatsSheetRoutes } from './playerStatsSheetApi.js';
 import {
@@ -94,7 +94,9 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
   const app = express();
   // Behind Fly/Render/Cloudflare the real client IP is in X-Forwarded-For.
   if (secureCookies) app.set('trust proxy', 1);
-  app.use(cors({ origin: true, credentials: true }));
+  app.disable('x-powered-by');
+  app.use(securityHeaders({ hsts: secureCookies }));
+  app.use(corsFor(process.env.CORS_ORIGINS));
   // Photos are stored as data:image URLs (up to 800000 chars), so the JSON
   // body limit has to be well above Express's 100kb default.
   app.use(express.json({ limit: '2mb' }));
@@ -204,6 +206,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
   api.post('/auth/register', async (req: Request, res: Response) => {
     try {
       const { email, name, password } = req.body ?? {};
+      if (typeof email !== 'string' || typeof password !== 'string' || (name !== undefined && typeof name !== 'string')) {
+        res.status(400).json({ error: 'Email, name and password must be text' });
+        return;
+      }
       const limitKey = `${req.ip}|${String(email ?? '').trim().toLowerCase()}`;
       const existing = identities?.find(String(email ?? ''));
       let user: PublicUser;
@@ -258,6 +264,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
 
   api.post('/auth/login', (req: Request, res: Response) => {
     const { email, password } = req.body ?? {};
+    if (typeof email !== 'string' || typeof password !== 'string') {
+      res.status(400).json({ error: 'Email and password are required' });
+      return;
+    }
     const limitKey = `${req.ip}|${String(email ?? '').trim().toLowerCase()}`;
     const wait = loginLimiter.retryAfterSeconds(limitKey);
     if (wait > 0) {
@@ -1345,6 +1355,7 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
     });
   }
 
+  app.use(jsonErrorHandler);
   return app;
 }
 

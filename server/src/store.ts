@@ -108,6 +108,19 @@ import {
 export { combineGameDateTime };
 
 export const MAX_PHOTO_URL_CHARS = 800000;
+export const MAX_NAME_CHARS = 80;
+export const MAX_TEAM_NAME_CHARS = 60;
+export const MAX_POSITION_CHARS = 30;
+export const MAX_EMAIL_CHARS = 254;
+export const MAX_PASSWORD_CHARS = 200;
+
+/** Trimmed text that must be present and no longer than max. */
+function requiredText(value: unknown, label: string, max: number): string {
+  const text = (typeof value === 'string' ? value : '').trim();
+  if (!text) throw new Error(`${label} is required`);
+  if (text.length > max) throw new Error(`${label} must be ${max} characters or fewer`);
+  return text;
+}
 export const MAX_LANDING_HEADLINE_CHARS = 200;
 export const MAX_LANDING_BODY_CHARS = 5000;
 export const MAX_LANDING_LABEL_CHARS = 80;
@@ -1476,15 +1489,17 @@ export class LeagueStore {
     if (!this.getTeam(input.teamId)) {
       throw new Error(`Unknown team: ${input.teamId}`);
     }
-    if (!input.name || !input.name.trim()) {
-      throw new Error('Player name is required');
+    const playerName = requiredText(input.name, 'Player name', MAX_NAME_CHARS);
+    const playerPosition = typeof input.position === 'string' ? input.position.trim() : '';
+    if (playerPosition.length > MAX_POSITION_CHARS) {
+      throw new Error(`Position must be ${MAX_POSITION_CHARS} characters or fewer`);
     }
     const player: Player = {
       id: `p${Date.now()}${Math.floor(Math.random() * 1000)}`,
       teamId: input.teamId,
-      name: input.name.trim(),
+      name: playerName,
       number: Number(input.number) || 0,
-      position: input.position?.trim() || 'Utility',
+      position: playerPosition || 'Utility',
     };
     this.db
       .prepare(
@@ -2311,8 +2326,7 @@ export class LeagueStore {
   }
 
   createTeam(name: string): Team {
-    const trimmed = (name ?? '').trim();
-    if (!trimmed) throw new Error('Team name is required');
+    const trimmed = requiredText(name, 'Team name', MAX_TEAM_NAME_CHARS);
     const id =
       trimmed
         .toLowerCase()
@@ -2333,8 +2347,7 @@ export class LeagueStore {
 
   /** Update a team's display name. The id stays stable so player/game refs remain valid. */
   renameTeam(teamId: string, name: string): Team {
-    const trimmed = (name ?? '').trim();
-    if (!trimmed) throw new Error('Team name is required');
+    const trimmed = requiredText(name, 'Team name', MAX_TEAM_NAME_CHARS);
     const team = this.getTeam(teamId);
     if (!team) throw new Error(`Unknown team: ${teamId}`);
     this.db.prepare('UPDATE teams SET name = ? WHERE id = ?').run(trimmed, teamId);
@@ -2723,12 +2736,16 @@ export class LeagueStore {
     role?: Role;
     teamId?: string | null;
   }): PublicUser {
-    const email = (input.email ?? '').trim().toLowerCase();
-    const name = (input.name ?? '').trim();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('A valid email is required');
-    if (!name) throw new Error('Name is required');
-    if (!input.passwordHash && (!input.password || input.password.length < 8)) {
+    const email = (typeof input.email === 'string' ? input.email : '').trim().toLowerCase();
+    if (email.length > MAX_EMAIL_CHARS || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      throw new Error('A valid email is required');
+    }
+    const name = requiredText(input.name, 'Name', MAX_NAME_CHARS);
+    if (!input.passwordHash && (typeof input.password !== 'string' || input.password.length < 8)) {
       throw new Error('Password must be at least 8 characters');
+    }
+    if (typeof input.password === 'string' && input.password.length > MAX_PASSWORD_CHARS) {
+      throw new Error(`Password must be ${MAX_PASSWORD_CHARS} characters or fewer`);
     }
     if (this.getUserByEmail(email)) throw new Error('An account with that email already exists');
 
@@ -3142,15 +3159,17 @@ export class LeagueStore {
   ): PublicUser {
     const user = this.getUserById(userId);
     if (!user) throw new Error('Unknown user');
-    const name = (input.name ?? '').trim();
-    if (!name) throw new Error('Name is required');
+    const name = requiredText(input.name, 'Name', MAX_NAME_CHARS);
     user.name = name;
     if (input.onRoster !== undefined) {
       if (user.role !== 'manager') throw new Error('Only managers can change roster status');
       user.onRoster = input.onRoster !== false;
     }
     if (input.position !== undefined) {
-      const position = (input.position ?? '').trim();
+      const position = (typeof input.position === 'string' ? input.position : '').trim();
+      if (position.length > MAX_POSITION_CHARS) {
+        throw new Error(`Position must be ${MAX_POSITION_CHARS} characters or fewer`);
+      }
       if (position) user.position = position;
       else delete user.position;
     }
