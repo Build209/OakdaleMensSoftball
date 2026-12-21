@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from './auth';
-import { FieldAddressPanel, LeagueLogoPanel, SetupChecklist, WhereWePlayCard, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools } from './CommissionerTools';
+import { FieldAddressPanel, LeagueLogoPanel, SetupChecklist, WhereWePlayCard, LeagueSetupPanel, NoticeComposer, NoticeFeed, ScheduleTools, WeekTurnoutCard } from './CommissionerTools';
 
 vi.mock('./image', async (orig) => ({
   ...(await orig<typeof import('./image')>()),
@@ -449,5 +449,48 @@ describe('SetupChecklist', () => {
     wrap(<SetupChecklist />);
     expect(await screen.findByText(/Your league is set up/)).toBeInTheDocument();
     expect(screen.queryByText(/required steps done/)).toBeNull();
+  });
+});
+
+describe('WeekTurnoutCard', () => {
+  const rosterFor = (id: string) => ({
+    team: { id, name: id === 't1' ? 'Blue Jays' : 'Red Sox' },
+    members:
+      id === 't1'
+        ? [
+            { id: 'p1', name: 'Pat', number: 1, checkIn: 'in' },
+            { id: 'p2', name: 'Quinn', number: 2, checkIn: 'out' },
+            { id: 'p3', name: 'Sam', number: 3, checkIn: null },
+          ]
+        : [{ id: 'p4', name: 'Rae', number: 4, checkIn: null }],
+    currentWeek: { week: 7, date: '2031-06-04' },
+  });
+
+  it('shows each team\'s turnout and opens names on request', async () => {
+    mockApi(admin, (c) => {
+      if (c.url.endsWith('/api/teams')) return { body: [{ id: 't1', name: 'Blue Jays' }, { id: 't2', name: 'Red Sox' }] };
+      const m = c.url.match(/\/api\/teams\/(t\d)\/roster/);
+      if (m) return { body: rosterFor(m[1]) };
+    });
+    render(<WeekTurnoutCard />);
+    expect(await screen.findByText(/Week 7/)).toBeInTheDocument();
+    const jays = screen.getByRole('button', { name: /Blue Jays/ });
+    expect(jays).toHaveTextContent('🥎 1 · 🚫 1 · — 1');
+    expect(screen.queryByText('Pat')).toBeNull();
+    fireEvent.click(jays);
+    const list = screen.getByRole('list', { name: 'Blue Jays turnout' });
+    expect(list).toHaveTextContent('Pat');
+    expect(list).toHaveTextContent('no answer yet');
+    expect(list.textContent!.indexOf('Pat')).toBeLessThan(list.textContent!.indexOf('Quinn'));
+    expect(list.textContent!.indexOf('Quinn')).toBeLessThan(list.textContent!.indexOf('Sam'));
+  });
+
+  it('stays out of the way when there is nothing to show', async () => {
+    mockApi(admin, (c) => {
+      if (c.url.endsWith('/api/teams')) return { body: [] };
+    });
+    const { container } = render(<WeekTurnoutCard />);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(container.textContent).toBe('');
   });
 });

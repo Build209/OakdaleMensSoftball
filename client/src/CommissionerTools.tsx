@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, type Game, type ManagerAuthorization, type Notice, type Team } from './api';
+import { api, type Game, type ManagerAuthorization, type Notice, type Team, type TeamMember } from './api';
 import { useAuth } from './auth';
 import { fileToLogoDataUrl } from './image';
 import { enablePush, forgetThisDevice, getPushStatus, type PushStatus } from './push';
@@ -794,6 +794,75 @@ export function NoticeComposer({ onSent, refresh = 0 }: { onSent?: () => void; r
       {message && <p className="message">{message}</p>}
     </form>
   );
+}
+
+/** Commissioner: who is coming this week, team by team. Names show when a team is opened. */
+export function WeekTurnoutCard() {
+  const [rows, setRows] = useState<{ team: Team; members: TeamMember[] }[] | null>(null);
+  const [week, setWeek] = useState<number | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const teams = await api.getTeams();
+        const rosters = await Promise.all(teams.map((t) => api.getRoster(t.id)));
+        if (!alive) return;
+        setWeek(rosters.find((r) => r.currentWeek)?.currentWeek?.week ?? null);
+        setRows(teams.map((team, i) => ({ team, members: rosters[i].members ?? [] })).filter((r) => r.members.length > 0));
+      } catch {
+        if (alive) setRows([]);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!rows || rows.length === 0 || week == null) return null;
+  const mark = (c: TeamMember['checkIn']) => (c === 'in' ? '🥎' : c === 'out' ? '🚫' : '—');
+  return (
+    <section className="card" aria-label="This week's turnout">
+      <h2>Who&apos;s coming · Week {week}</h2>
+      <ul className="checkin-who-list">
+        {rows.map(({ team, members }) => {
+          const n = (c: 'in' | 'out') => members.filter((m) => m.checkIn === c).length;
+          const none = members.length - n('in') - n('out');
+          return (
+            <li key={team.id}>
+              <button
+                type="button"
+                className="link-btn"
+                aria-expanded={open === team.id}
+                onClick={() => setOpen(open === team.id ? null : team.id)}
+              >
+                <strong>{team.name}</strong> · 🥎 {n('in')} · 🚫 {n('out')} · — {none}
+              </button>
+              {open === team.id && (
+                <ul className="checkin-who-list" aria-label={`${team.name} turnout`}>
+                  {[...members]
+                    .sort((a, b) => rank(a.checkIn) - rank(b.checkIn) || a.name.localeCompare(b.name))
+                    .map((m) => (
+                      <li key={m.id} className={`checkin-who-item${m.checkIn ? ` is-${m.checkIn}` : ' is-none'}`}>
+                        <span aria-hidden="true">{mark(m.checkIn)}</span> {m.name}
+                        <span className="checkin-who-label">
+                          {m.checkIn === 'in' ? ' · in' : m.checkIn === 'out' ? ' · out' : ' · no answer yet'}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function rank(c: TeamMember['checkIn']): number {
+  return c === 'in' ? 0 : c === 'out' ? 1 : 2;
 }
 
 /** Turns phone or browser alerts on for this device. Messages always show on the home screen either way. */

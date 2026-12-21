@@ -276,6 +276,12 @@ CREATE TABLE IF NOT EXISTS check_ins (
   status TEXT NOT NULL CHECK (status IN ('in', 'out')),
   PRIMARY KEY (userId, week)
 );
+CREATE TABLE IF NOT EXISTS checkin_reminders (
+  userId TEXT NOT NULL,
+  week INTEGER NOT NULL,
+  sentAt TEXT NOT NULL,
+  PRIMARY KEY (userId, week)
+);
 CREATE TABLE IF NOT EXISTS suggestions (
   id TEXT PRIMARY KEY,
   text TEXT NOT NULL,
@@ -1485,6 +1491,7 @@ export class LeagueStore {
       this.db.prepare('DELETE FROM game_lineups').run();
       this.db.prepare('DELETE FROM games').run();
       this.db.prepare('DELETE FROM check_ins').run();
+      this.db.prepare('DELETE FROM checkin_reminders').run();
       for (const game of games) {
         insert.run({ ...game, played: game.played ? 1 : 0 });
       }
@@ -2975,6 +2982,25 @@ export class LeagueStore {
       }
     }
     return out;
+  }
+
+  /** Account members who play for a team (names only), for attendance reminders. */
+  getPlayingMemberNames(teamId: string): { id: string; name: string }[] {
+    const ids = new Set(this.accountMemberIdsByTeam().get(teamId) ?? []);
+    return (this.db.prepare('SELECT * FROM users').all() as UserRow[])
+      .map(userFromRow)
+      .filter((u) => ids.has(u.id))
+      .map((u) => ({ id: u.id, name: u.name }));
+  }
+
+  hasCheckInReminder(userId: string, week: number): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM checkin_reminders WHERE userId = ? AND week = ?').get(userId, week));
+  }
+
+  markCheckInReminder(userId: string, week: number): void {
+    this.db
+      .prepare('INSERT OR IGNORE INTO checkin_reminders (userId, week, sentAt) VALUES (?, ?, ?)')
+      .run(userId, week, new Date().toISOString());
   }
 
   /** Playing player + manager account ids grouped by teamId. */

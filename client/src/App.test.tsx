@@ -382,6 +382,15 @@ describe('App', () => {
     expect(screen.getByText('6:00 PM')).toBeInTheDocument();
     expect(screen.getByText('Field 1')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'You coming?' })).toBeInTheDocument();
+    // The check-in sits near the top, above the where-we-play and games cards.
+    const comingHeading = screen.getByRole('heading', { name: 'You coming?' });
+    const gamesHeading = screen.getByRole('heading', { name: "This week's games" });
+    expect(comingHeading.compareDocumentPosition(gamesHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Who is coming' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "See who's coming" }));
+    expect(screen.getByRole('list', { name: 'Who is coming' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Hide who's coming" }));
+    expect(screen.queryByRole('list', { name: 'Who is coming' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start game' })).not.toBeInTheDocument();
     expect(screen.queryByText('Welcome to the Oakdale Mens Softball League')).not.toBeInTheDocument();
 

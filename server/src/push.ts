@@ -15,6 +15,10 @@ export interface PushPayload {
   url: string;
   /** Alerts with the same tag replace each other instead of piling up. */
   tag: string;
+  /** Answer buttons on the alert (shown on Android and desktop; iPhones just open the app). */
+  actions?: { action: string; title: string }[];
+  /** Lets a tapped answer button post the check-in without opening the app. */
+  checkin?: { week: number; endpoint: string };
 }
 
 /** 'gone' means the phone or browser dropped the subscription and it should be forgotten. */

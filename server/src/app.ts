@@ -521,10 +521,12 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       return;
     }
     const managers = store.getTeamManagers(team.id);
+    // Who is coming is for the team, its manager and the commissioner. Everyone else only sees the counts.
+    const seesAttendance = req.user?.role === 'admin' || req.user?.teamId === team.id;
     res.json({
       team,
       roster: store.getRoster(team.id),
-      members: store.getTeamMembers(team.id),
+      members: store.getTeamMembers(team.id).map((m) => (seesAttendance ? m : { ...m, checkIn: null })),
       manager: managers[0] ?? null,
       managers,
       managerSpots: MANAGERS_PER_TEAM,

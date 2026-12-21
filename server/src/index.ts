@@ -7,6 +7,7 @@ import { LeagueStore } from './store.js';
 import { seedDemoUsers } from './demoUsers.js';
 import { startLeagueBackups } from './backup.js';
 import { createPushService } from './push.js';
+import { startCheckInReminders } from './reminders.js';
 import { collectNotifyEmails, createMailer, publicAppUrlFrom } from './mailer.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -126,6 +127,8 @@ const app = createPlatformApp(registry, {
   publicAppUrl: process.env.PUBLIC_APP_URL || publicAppUrlFrom(),
   allowLeagueSignup: process.env.ALLOW_LEAGUE_SIGNUP === 'true',
 });
+
+if (pushService && process.env.CHECKIN_REMINDERS_DISABLED !== 'true') startCheckInReminders(registry, pushService);
 
 if (store.isFileBacked && process.env.BACKUP_DISABLED !== 'true') {
   startLeagueBackups(registry, {

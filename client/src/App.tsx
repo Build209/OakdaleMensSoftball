@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { createPortal } from 'react-dom';
 import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
-import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, PhoneAlerts, ScheduleTools, SetupChecklist, WhereWePlayCard } from './CommissionerTools';
+import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, PhoneAlerts, ScheduleTools, SetupChecklist, WeekTurnoutCard, WhereWePlayCard } from './CommissionerTools';
 import LeagueAvatar from './LeagueAvatar';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
@@ -696,6 +696,10 @@ function TabButton({
 const IN_MARK = '🥎';
 const OUT_MARK = '🚫';
 
+function checkInRank(status: 'in' | 'out' | null | undefined): number {
+  return status === 'in' ? 0 : status === 'out' ? 1 : 2;
+}
+
 function checkInMark(status: 'in' | 'out' | null | undefined): string {
   if (status === 'in') return IN_MARK;
   if (status === 'out') return OUT_MARK;
@@ -897,6 +901,7 @@ function PlayerHome({
   const playsOnTeam = Boolean(
     teamId && (user?.role === 'player' || (user?.role === 'manager' && user.onRoster !== false)),
   );
+  const [showWho, setShowWho] = useState(false);
   const checkWeek = currentWeek?.week ?? null;
   const checkDate = currentWeek?.date ?? null;
   const myCheckIn = members.find((m) => m.id === user?.id)?.checkIn ?? null;
@@ -976,12 +981,6 @@ function PlayerHome({
         )}
       </section>
 
-      <NoticeFeed />
-
-      <WhereWePlayCard />
-
-      <HomeWeekGames onOpenGame={onOpenGame} />
-
       {teamId && checkWeek != null && checkDate && (
         <section className="card home-checkin-card">
           <div className="checkin-panel player-home-checkin">
@@ -995,6 +994,32 @@ function PlayerHome({
               <p className="checkin-summary">
                 {IN_MARK} {checkInCounts.in} · {OUT_MARK} {checkInCounts.out} · — {checkInCounts.none}
               </p>
+            )}
+            {members.length > 0 && (
+              <div className="checkin-who">
+                <button
+                  type="button"
+                  className="link-btn"
+                  aria-expanded={showWho}
+                  onClick={() => setShowWho((v) => !v)}
+                >
+                  {showWho ? "Hide who's coming" : "See who's coming"}
+                </button>
+                {showWho && (
+                  <ul className="checkin-who-list" aria-label="Who is coming">
+                    {[...members]
+                      .sort((a, b) => checkInRank(a.checkIn) - checkInRank(b.checkIn) || a.name.localeCompare(b.name))
+                      .map((m) => (
+                        <li key={m.id} className={`checkin-who-item${m.checkIn ? ` is-${m.checkIn}` : ' is-none'}`}>
+                          <span aria-hidden="true">{m.checkIn ? checkInMark(m.checkIn) : '—'}</span> {m.name}
+                          <span className="checkin-who-label">
+                            {m.checkIn === 'in' ? ' · in' : m.checkIn === 'out' ? ' · out' : ' · no answer yet'}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
             )}
             {playsOnTeam ? (
               <div className="checkin-actions">
@@ -1032,6 +1057,12 @@ function PlayerHome({
           </div>
         </section>
       )}
+
+      <NoticeFeed />
+
+      <WhereWePlayCard />
+
+      <HomeWeekGames onOpenGame={onOpenGame} />
 
       <FreeAgencyPanel onOpenPlayer={onOpenPlayer} />
       <RulesPanel defaultOpen={openRules} />
@@ -1154,6 +1185,8 @@ function LeagueLanding({
       <CountdownCard label={landing.countdownLabel} target={landing.effectiveCountdownTarget} />
 
       <HomeWeekGames onOpenGame={onOpenGame} />
+
+      {isAdmin && <WeekTurnoutCard />}
 
       {isAdmin && (
         <section className="card">
