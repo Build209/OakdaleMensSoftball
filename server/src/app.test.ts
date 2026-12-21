@@ -2204,19 +2204,23 @@ describe('Weekly check-in', () => {
     const otherWeek = current.week + 1;
     await player.post('/api/checkin').send({ week: otherWeek, status: 'out' });
 
-    let roster = await request(app).get(`/api/teams/${TEAM_OWN}/roster`);
+    let roster = await player.get(`/api/teams/${TEAM_OWN}/roster`);
     expect(roster.status).toBe(200);
     expect(roster.body.currentWeek).toEqual(current);
     let member = roster.body.members.find((m: { id: string }) => m.id === reg.body.id);
     expect(member.checkIn).toBeNull();
 
     await player.post('/api/checkin').send({ week: current.week, status: 'in' });
-    roster = await request(app).get(`/api/teams/${TEAM_OWN}/roster`);
+    roster = await player.get(`/api/teams/${TEAM_OWN}/roster`);
     member = roster.body.members.find((m: { id: string }) => m.id === reg.body.id);
     expect(member.checkIn).toBe('in');
 
+    // Visitors see the team but not who is coming.
+    const visitor = await request(app).get(`/api/teams/${TEAM_OWN}/roster`);
+    expect(visitor.body.members.find((m: { id: string }) => m.id === reg.body.id).checkIn).toBeNull();
+
     await player.post('/api/checkin').send({ week: current.week, status: null });
-    roster = await request(app).get(`/api/teams/${TEAM_OWN}/roster`);
+    roster = await player.get(`/api/teams/${TEAM_OWN}/roster`);
     member = roster.body.members.find((m: { id: string }) => m.id === reg.body.id);
     expect(member.checkIn).toBeNull();
   });
