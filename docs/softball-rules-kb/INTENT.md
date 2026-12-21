@@ -19,37 +19,23 @@ A `custom_blank` entry exists for leagues with their own book.
 - Each value traces to a source and a confidence level in `softball-rules-kb.json` (`verbatim`, `extracted`, `partial`). Show "verify" cues for `partial`.
 - Catalog gaps: NSA 2026 book, ISA book, Softball Canada rules (paywalled), WBSC appendices. Say so rather than fill in.
 
-## Suggested tables (SQLite)
-```sql
--- global, read-only catalog (loaded from commissioner-ruleset-catalog.json)
-CREATE TABLE ruleset (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL, body TEXT, edition TEXT,
-  aliases_json TEXT, region_json TEXT, tags_json TEXT, notes TEXT
-);
-CREATE TABLE ruleset_default (
-  ruleset_id TEXT NOT NULL REFERENCES ruleset(id),
-  field_key TEXT NOT NULL, value TEXT,           -- NULL = not specified
-  PRIMARY KEY (ruleset_id, field_key)
-);
-
--- per league, editable by that league's commissioner only
-CREATE TABLE league_rule (
-  league_id INTEGER NOT NULL, field_key TEXT NOT NULL, value TEXT,
-  based_on_ruleset_id TEXT,                      -- what it was copied from
-  edited INTEGER NOT NULL DEFAULT 0,             -- 1 once changed from the default
-  updated_by INTEGER, updated_at TEXT,
-  PRIMARY KEY (league_id, field_key)
-);
-CREATE TABLE league_rule_meta (
-  league_id INTEGER PRIMARY KEY, based_on_ruleset_id TEXT,
-  league_document_url TEXT, notes TEXT
-);
-```
+## As built (branch `feature/league-rules-catalog`, pushed 2026-12-21, not merged or deployed)
+The app uses one database per league, so no league id column is needed.
+- **Catalog:** a generated module, `server/src/rulesCatalogData.ts` (from `commissioner-ruleset-catalog.json` via `node scripts/generate-rules-catalog.mjs`). It is a .ts file on purpose, because Node refuses some JSON imports in the production build. Search logic is in `server/src/leagueRules.ts`.
+- **League copy:** stored in that league's own database as the `ruleSet` setting (JSON: base id and name, the 24 fields each with `value` and `edited`, optional `documentUrl`, `updatedAt`). Oakdale starts with none chosen; its older free-text rules stay as they are.
+- **API (per league, under `/api/l/<slug>/` for other leagues):**
+  - `GET /api/rules-catalog?q=` and `GET /api/rules-catalog/:id`: public.
+  - `GET /api/rule-set`: public read of the league's rules.
+  - `PUT /api/rule-set/base` (commissioner): copy a rule set; asks for confirmation before replacing edits.
+  - `PUT /api/rule-set/fields` (commissioner): edit fields and the league rulebook link.
+  - `POST /api/rule-set/reset` (commissioner): reset one field or all.
+- **Screens:** the Rules panel shows read-only basic rules to everyone and the search, picker and editor to the commissioner. The setup checklist step is "Choose your league rules".
+- **Refreshing the catalog:** edit the research JSON, run the generator, rerun the tests. Do not hand-edit `rulesCatalogData.ts`.
 
 ## Commissioner flow
 1. "Choose your rules": search by name, alias (e.g. "ASA"), region or tag; list shows body, edition, region.
 2. Preview the basic rules; pick one (or "My league's own rules").
-3. Copy into `league_rule`; show the editable list (24 basic fields). Each field offers "reset to base value".
+3. Copy into the league's own database; show the editable list (24 basic fields). Each field offers "reset to base value".
 4. Optional link or upload of the league's own rulebook.
 5. Players and visitors see the league's rules read-only on that league's page.
 
