@@ -7,6 +7,7 @@ import LeagueAvatar from './LeagueAvatar';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
 import { currentAppPath, currentLeagueSlug, useLeagueBrand, useLeagueLogoUrl, withLeaguePrefix } from './league';
+import { LeagueRulesBook } from './LeagueRulesBook';
 
 type Tab = 'home' | 'standings' | 'schedule' | 'teams' | 'admin';
 
@@ -4077,6 +4078,7 @@ function RulesPanel({ defaultOpen = false }: { defaultOpen?: boolean }) {
             </div>
           ) : (
             <>
+              <LeagueRulesBook canEdit={isAdmin} />
               {isAdmin && (
                 <div className="rules-toolbar">
                   <button className="mini-btn" type="button" onClick={startEdit}>

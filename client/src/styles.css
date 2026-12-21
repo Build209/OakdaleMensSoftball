@@ -3962,3 +3962,98 @@ body {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* ---- League rules book (catalog search + editable basic rules) ---- */
+.rulebook {
+  margin: 0 0 1rem;
+  padding: 0 0 1rem;
+  border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.25));
+}
+.rulebook-title {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+.rulebook-base,
+.rulebook-help,
+.rulebook-doc,
+.rulebook-empty {
+  margin: 0 0 0.6rem;
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+.rulebook-list {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.rulebook-row dt {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.rulebook-row dd {
+  margin: 0;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+.rulebook-search,
+.rulebook-doc-field {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+}
+.rulebook-search input,
+.rulebook-doc-field input,
+.rulebook-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 0.5rem 0.6rem;
+}
+.rulebook-results {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.rulebook-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.25));
+  border-radius: 8px;
+}
+.rulebook-meta,
+.rulebook-note {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+.rulebook-note {
+  margin: 0.2rem 0 0;
+}
+.rulebook-confirm {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.45));
+  border-radius: 8px;
+}
+.rulebook-fields {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+}
+.rulebook-field label {
+  display: grid;
+  gap: 0.25rem;
+}
+.rulebook-field-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.rulebook-edited {
+  font-weight: 400;
+  opacity: 0.8;
+}

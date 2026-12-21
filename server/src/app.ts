@@ -33,6 +33,16 @@ import {
   buildTestEmail,
   type Mailer,
 } from './mailer.js';
+import {
+  applyEdits,
+  getCatalogAsOf,
+  getCatalogEntry,
+  getRuleFields,
+  hasEdits,
+  resetFields,
+  searchCatalog,
+  startFromBase,
+} from './leagueRules.js';
 
 export interface AppOptions {
   clientDist?: string;
@@ -674,6 +684,80 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       return;
     }
     res.json({ rules: store.setRules(rules) });
+  });
+
+  // ---- Structured league rules (catalog is public; changes are commissioner-only) ----
+
+  api.get('/rules-catalog', (req: Request, res: Response) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';
+    res.json({ asOf: getCatalogAsOf(), fields: getRuleFields(), ruleSets: searchCatalog(q) });
+  });
+
+  api.get('/rules-catalog/:id', (req: Request, res: Response) => {
+    const entry = getCatalogEntry(String(req.params.id));
+    if (!entry) {
+      res.status(404).json({ error: 'Rule set not found' });
+      return;
+    }
+    res.json({ ruleSet: entry, fields: getRuleFields() });
+  });
+
+  api.get('/rule-set', (_req: Request, res: Response) => {
+    res.json({ ruleSet: store.getRuleSet(), fields: getRuleFields() });
+  });
+
+  api.put('/rule-set/base', requireAdmin, (req: Request, res: Response) => {
+    const { baseId, replaceEdits } = req.body ?? {};
+    if (typeof baseId !== 'string' || !getCatalogEntry(baseId)) {
+      res.status(400).json({ error: 'Choose a rule set from the catalog' });
+      return;
+    }
+    const current = store.getRuleSet();
+    if (hasEdits(current) && replaceEdits !== true) {
+      res.status(409).json({
+        error: 'Your league has edited rules. Switching rule sets replaces them. Confirm to continue.',
+        needsConfirm: true,
+      });
+      return;
+    }
+    res.json({ ruleSet: store.setRuleSet(startFromBase(baseId)), fields: getRuleFields() });
+  });
+
+  api.put('/rule-set/fields', requireAdmin, (req: Request, res: Response) => {
+    const current = store.getRuleSet();
+    if (!current) {
+      res.status(409).json({ error: 'Choose a rule set first' });
+      return;
+    }
+    const { fields, documentUrl } = req.body ?? {};
+    if (fields !== undefined && (typeof fields !== 'object' || fields === null || Array.isArray(fields))) {
+      res.status(400).json({ error: 'fields must be an object of rule values' });
+      return;
+    }
+    try {
+      const next = applyEdits(current, (fields ?? {}) as Record<string, unknown>, documentUrl);
+      res.json({ ruleSet: store.setRuleSet(next), fields: getRuleFields() });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.post('/rule-set/reset', requireAdmin, (req: Request, res: Response) => {
+    const current = store.getRuleSet();
+    if (!current) {
+      res.status(409).json({ error: 'Choose a rule set first' });
+      return;
+    }
+    const key = (req.body ?? {}).fieldKey;
+    if (key !== undefined && typeof key !== 'string') {
+      res.status(400).json({ error: 'fieldKey must be text' });
+      return;
+    }
+    try {
+      res.json({ ruleSet: store.setRuleSet(resetFields(current, key)), fields: getRuleFields() });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
   });
 
   // ---- Team management (admin creates; admin or the team's manager edits) --

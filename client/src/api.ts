@@ -500,6 +500,33 @@ export interface CreateLeagueInput {
   description?: string;
 }
 
+export interface RuleFieldDef {
+  key: string;
+  label: string;
+  type: string;
+  options?: string[];
+  why?: string;
+}
+
+export interface RuleSetSummary {
+  id: string;
+  name: string;
+  aliases: string[];
+  edition: string | null;
+  region: string[];
+  tags: string[];
+  notes: string;
+}
+
+export interface LeagueRuleSet {
+  baseId: string;
+  baseName: string;
+  fields: Record<string, { value: string | null; edited: boolean }>;
+  documentUrl: string | null;
+  updatedAt: string;
+}
+
+
 export const api = {
   // Multi-league (not tied to one league)
   getPlatform: () => request<{ signupOpen: boolean; welcome?: string; owner?: boolean }>('/api/platform'),
@@ -653,6 +680,26 @@ export const api = {
   listMembers: () => request<PlayerAccount[]>('/api/members'),
   updateRules: (rules: string) =>
     request<{ rules: string }>('/api/rules', { method: 'PUT', body: JSON.stringify({ rules }) }),
+  getRulesCatalog: (q = '') =>
+    request<{ asOf: string; fields: RuleFieldDef[]; ruleSets: RuleSetSummary[] }>(
+      `/api/rules-catalog${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`,
+    ),
+  getRuleSet: () => request<{ ruleSet: LeagueRuleSet | null; fields: RuleFieldDef[] }>('/api/rule-set', { cache: 'no-store' }),
+  chooseRuleSet: (baseId: string, replaceEdits = false) =>
+    request<{ ruleSet: LeagueRuleSet; fields: RuleFieldDef[] }>('/api/rule-set/base', {
+      method: 'PUT',
+      body: JSON.stringify({ baseId, replaceEdits }),
+    }),
+  updateRuleSet: (fields: Record<string, string | null>, documentUrl?: string | null) =>
+    request<{ ruleSet: LeagueRuleSet; fields: RuleFieldDef[] }>('/api/rule-set/fields', {
+      method: 'PUT',
+      body: JSON.stringify(documentUrl === undefined ? { fields } : { fields, documentUrl }),
+    }),
+  resetRuleSet: (fieldKey?: string) =>
+    request<{ ruleSet: LeagueRuleSet; fields: RuleFieldDef[] }>('/api/rule-set/reset', {
+      method: 'POST',
+      body: JSON.stringify(fieldKey === undefined ? {} : { fieldKey }),
+    }),
   listManagerEmails: () => request<ManagerAuthorization[]>('/api/manager-emails'),
   authorizeManagers: (emails: string | string[], teamId: string, onRoster = true) =>
     request<{ promoted: string[]; skipped: string[] }>('/api/manager-emails', {

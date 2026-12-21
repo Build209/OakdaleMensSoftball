@@ -47,6 +47,7 @@ import {
   type SheetsSettings,
 } from './playerStatsSheet.js';
 import { createSeedData, LEGACY_BEER_LEAGUE_RULES } from './seed.js';
+import type { LeagueRuleSet } from './leagueRules.js';
 import { DEFAULT_LOCATION, DEFAULT_WEEKS, generateRoundRobin, type GenerateOptions } from './schedule.js';
 import { leagueDateKey } from './leagueTime.js';
 import {
@@ -1260,6 +1261,29 @@ export class LeagueStore {
       )
       .run(rules);
     return rules;
+  }
+
+  /** This league's structured rules (copied from a base rule set), or null if none chosen yet. */
+  getRuleSet(): LeagueRuleSet | null {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'ruleSet'").get() as
+      | { value: string }
+      | undefined;
+    if (!row) return null;
+    try {
+      const parsed = JSON.parse(row.value) as LeagueRuleSet;
+      return parsed && typeof parsed.baseId === 'string' && parsed.fields ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  setRuleSet(ruleSet: LeagueRuleSet): LeagueRuleSet {
+    this.db
+      .prepare(
+        "INSERT INTO settings (key, value) VALUES ('ruleSet', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(JSON.stringify(ruleSet));
+    return ruleSet;
   }
 
   getLanding(): Landing {

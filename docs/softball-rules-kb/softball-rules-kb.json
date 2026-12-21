@@ -1,0 +1,2206 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-18",
+  "purpose": "Reference rule base for adult slow pitch softball leagues, so a league anywhere can pick the exact rule set it uses (base governing body + edition + class + local overrides).",
+  "confidence_legend": {
+    "verbatim": "Exact wording was read from the rulebook text and confirmed.",
+    "extracted": "Read from a rulebook excerpt in one pass; not re-quoted. Good, but confirm before using for scoring or discipline logic.",
+    "partial": "Ambiguous, garbled, unusual, or only partly read. Verify against the source PDF before relying on it."
+  },
+  "how_to_resolve_effective_rules": [
+    "1. Start with the league's chosen base rule set (body + edition).",
+    "2. Apply the class/division section (run rules, home run limits and defenders vary by class).",
+    "3. Apply the league's override list; a league document always wins over the base book.",
+    "4. Any parameter with no value stays 'not specified', never guessed."
+  ],
+  "sources": {
+    "S1": {
+      "title": "USA Softball 2026 Official Rules of Softball",
+      "url": "https://www.usasoftball.com/wp-content/uploads/sites/120/2026/01/USAS-2026-Rulebook_Digital.pdf",
+      "publisher": "USA Softball",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S2": {
+      "title": "USA Softball 2026 Rule Book (participant manual)",
+      "url": "https://www.usasoftball.com/wp-content/uploads/sites/120/2026/01/1-12-2026-Rule-Book.pdf",
+      "publisher": "USA Softball",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S3": {
+      "title": "2026 USA Softball Rule Changes with Comments (Nov 10, 2025)",
+      "url": "https://www.usasoftball.com/wp-content/uploads/sites/120/2025/11/11-10-2025-2026-USA-Softball-Rule-Changes-with-Comments-Final.pdf",
+      "publisher": "USA Softball",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S4": {
+      "title": "USSSA 2026 Official Slow Pitch Rule Book and National By-laws",
+      "url": "https://cms.usssa.net/wp-content/uploads/sites/2/2025/12/usssa-slowpitch-2026-rulebook-final.pdf",
+      "publisher": "USSSA",
+      "edition": "2026 (printed 1-2026)",
+      "access": "public",
+      "note": "Only the first ~200k of 206k characters were read; rules 8+ partly unread."
+    },
+    "S5": {
+      "title": "USSSA 2021/2023 Slow Pitch Rule Book (cross-check)",
+      "url": "https://usssa.com/docs/2021/SP_RuleBook_21.pdf",
+      "publisher": "USSSA",
+      "edition": "2023 copyright",
+      "access": "public"
+    },
+    "S6": {
+      "title": "USSSA Slowpitch rules and legal info page",
+      "url": "https://www.usssa.com/slowpitch/slowpitch-rules-and-legal-info",
+      "publisher": "USSSA",
+      "edition": "page checked 2026-12-18",
+      "access": "public"
+    },
+    "S7": {
+      "title": "NSA 2024 Slow Pitch Rule Book",
+      "url": "https://playnsa.com/wp-content/uploads/2024/02/2024-Slow-Pitch-Rule-Book-P.pdf",
+      "publisher": "National Softball Association",
+      "edition": "2024",
+      "access": "public",
+      "note": "Latest edition that could be read. 2026 edition PDF exists but could not be retrieved."
+    },
+    "S8": {
+      "title": "NSA 2026 Adult Slow Pitch Rule Changes (Nov 6, 2025 vote)",
+      "url": "https://playnsa.com/wp-content/uploads/2025/12/2026-Adult-Slow-Pitch-Rule-Changes-MS.pdf",
+      "publisher": "National Softball Association",
+      "edition": "2026 changes",
+      "access": "public",
+      "note": "Only one change was visible (a Senior-division net rule). May be incomplete."
+    },
+    "S9": {
+      "title": "NSA Rule Book page (2026 Slow Pitch Rulebook PDF link)",
+      "url": "https://playnsa.com/rule-book/",
+      "publisher": "National Softball Association",
+      "edition": "2026",
+      "access": "public",
+      "note": "2026 PDF: https://playnsa.com/wp-content/uploads/2025/12/2026-NSA-Slowpitch-Rulebook-P.pdf (not readable in this research session)."
+    },
+    "S10": {
+      "title": "Senior Softball-USA (SSUSA) 2026 Rulebook",
+      "url": "https://www.seniorsoftball.com/wc/wc2026/SSUSA-Rulebook-2026-Web.pdf",
+      "publisher": "Senior Softball-USA",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S11": {
+      "title": "SSUSA 2026 Rules Summary",
+      "url": "https://seniorsoftball.com/wc/wc2026/SSUSA 2026 Rules Summary.pdf",
+      "publisher": "Senior Softball-USA",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S12": {
+      "title": "WBSC Official Rules of Softball: Slow Pitch 2026-2029",
+      "url": "https://static.wbsc.org/uploads/federations/0/cms/documents/5f45c5e4-54ed-3659-8116-4d7cb5051f69.pdf",
+      "publisher": "WBSC",
+      "edition": "2026-2029 (released March 2026)",
+      "access": "public",
+      "note": "Appendices (field, bat, ball specs) not read."
+    },
+    "S13": {
+      "title": "Slo-Pitch National Official Slo-Pitch Rules 2025",
+      "url": "https://media.hometeamsonline.com/photos/softball/ALDERGROVEMIXEDSLOPITCH/SPN_Rulebook_2025_Reduced.pdf",
+      "publisher": "Slo-Pitch National Softball Inc. (Canada)",
+      "edition": "2025",
+      "access": "public",
+      "note": "Hosted copy by a league; first ~100k of 165k characters read."
+    },
+    "S14": {
+      "title": "Softball Alberta 2026 Slo-Pitch Category Rules",
+      "url": "https://www.softballalberta.ca/wp-content/uploads/2026/07/2026-SLO-PITCH-Category-Rules-1.pdf",
+      "publisher": "Softball Alberta",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S15": {
+      "title": "Softball Canada 2026/2027 Official Guide and Rule Book (Slo-Pitch section)",
+      "url": "https://softball.ca/resources/2026rulebook/?section=359",
+      "publisher": "Softball Canada",
+      "edition": "2026/2027",
+      "access": "paywalled (online subscription); rule text NOT read"
+    },
+    "S16": {
+      "title": "SoftballNation / BaseballNation Rule Book 2025",
+      "url": "https://cdn4.sportngin.com/attachments/document/6bdb-3384873/Rule_Book_2025_edition.pdf",
+      "publisher": "SoftballNation (Richmond/Virginia Beach, VA)",
+      "edition": "2025",
+      "access": "public",
+      "note": "First ~100k of 242k characters read."
+    },
+    "S17": {
+      "title": "Carroll County (MD) Sports Complex men's league rules 2026 (ISA book + exceptions)",
+      "url": "https://ccgprod1.carrollcountymd.gov/media/rkmjrplr/mens-league-rules-2026.pdf",
+      "publisher": "Carroll County Government, MD",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S18": {
+      "title": "Carroll County (MD) women's league rules 2024 (ISA book + exceptions)",
+      "url": "https://ccgprod1.carrollcountymd.gov/media/expirsg0/womens-league-rulesrev01spring24.pdf",
+      "publisher": "Carroll County Government, MD",
+      "edition": "2024",
+      "access": "public"
+    },
+    "S19": {
+      "title": "Wentzville MO Omnibus Softball Association Rules 2026 (USSSA + supplements)",
+      "url": "https://www.wentzvillemo.gov/wp-content/uploads/2026/01/2026-Omnibus-Rules-with-Pitch-Screen.pdf",
+      "publisher": "City of Wentzville, MO",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S20": {
+      "title": "Smithfield NC Fun & Fellowship softball rules Fall 2026 (USSSA + exceptions)",
+      "url": "https://www.smithfield-nc.com/upload/page/0150/FF SOFTBALL RULES FALL 2026.pdf",
+      "publisher": "Town of Smithfield, NC",
+      "edition": "Fall 2026",
+      "access": "public"
+    },
+    "S21": {
+      "title": "Fort Hays State and UT Arlington intramural slow pitch rules (USSSA + exceptions)",
+      "url": "https://www.fhsu.edu/intramurals/activities/slow-pitch/",
+      "publisher": "FHSU / UTA",
+      "edition": "current",
+      "access": "public"
+    },
+    "S22": {
+      "title": "Amherst Men's Slow Pitch 2025 league rules",
+      "url": "https://docs.google.com/document/d/19gwVOL8N9ROwQWbEp-yeFnMIEaLkJIBh/export?format=pdf",
+      "publisher": "Amherst (NY) league",
+      "edition": "2025",
+      "access": "public"
+    },
+    "S23": {
+      "title": "USA Softball 2023 Rulebook (16-inch ball spec text)",
+      "url": "https://issuu.com/usasoftballdfw/docs/2023_rulebook_digital/s/17858313",
+      "publisher": "USA Softball",
+      "edition": "2023",
+      "access": "public"
+    },
+    "S24": {
+      "title": "Chicago Sport and Social Club 12 and 16 inch rules",
+      "url": "https://chicagosocial.com/softball-rules",
+      "publisher": "Chicago Sport and Social Club",
+      "edition": "current",
+      "access": "public"
+    },
+    "S25": {
+      "title": "New Hope men's slow-pitch league rules 2026",
+      "url": "https://cdnsm5-hosted.civiclive.com/UserFiles/Servers/Server_9826625/File/Play/Parks%20&%20Recreation/Adult%20Sports%20Leagues/Handouts/2026%20Men's%20Rules.pdf",
+      "publisher": "New Hope parks and recreation",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S26": {
+      "title": "BNL (Brookhaven) 2026 allowed bats notice",
+      "url": "https://bera.bnl.gov/softball/wp-content/uploads/sites/31/2026/03/2026_ToB_Allowed_Bats.pdf",
+      "publisher": "BERA",
+      "edition": "2026",
+      "access": "public"
+    },
+    "S27": {
+      "title": "NSA 2026 Official Slow Pitch Rule Book",
+      "url": "https://playnsa.com/wp-content/uploads/2025/12/2026-NSA-Slowpitch-Rulebook-P.pdf",
+      "publisher": "National Softball Association",
+      "edition": "2026",
+      "access": "public (read from a copy David downloaded; 114 pages, full text)"
+    },
+    "S28": {
+      "title": "ISA Official Adult Slow Pitch Rule Book (file: Adult-Rule-Book-2026-Updated.pdf)",
+      "url": null,
+      "publisher": "Independent Sports Association",
+      "edition": "copyright 2017-2025; file named 2026 Updated",
+      "access": "read from a copy David downloaded; 127 pages, full text. Public URL not located."
+    }
+  },
+  "bodies": {
+    "usas": {
+      "name": "USA Softball (formerly ASA)",
+      "type": "national governing body (US)",
+      "region": "US, all states via state/metro associations",
+      "website": "https://www.usasoftball.com",
+      "current_edition": "2026",
+      "effective": "2026-01-01",
+      "primary_source": "S1",
+      "notes": "Rulebook updates each January. Teams register through a state/metro commissioner."
+    },
+    "usssa": {
+      "name": "USSSA (United States Specialty Sports Association)",
+      "type": "sanctioning body",
+      "region": "US, strong in the South, Midwest, Mid-Atlantic and East",
+      "website": "https://www.usssa.com",
+      "current_edition": "2026 (printed 1-2026)",
+      "primary_source": "S4",
+      "notes": "Online rulebook supersedes print. Class system: Men's Major/AA/A/B/C/D/E, Women's Major to E, Mixed."
+    },
+    "nsa": {
+      "name": "NSA (National Softball Association)",
+      "type": "sanctioning body",
+      "region": "US, founded in North Carolina 1984; strong in Southeast and Mid-Atlantic",
+      "website": "https://playnsa.com",
+      "current_edition": "2026 (read in full)",
+      "primary_source": "S27",
+      "notes": "Class system A-E, Church, Coed 5/5, 6/4, 7/3, Senior, 16-inch."
+    },
+    "ssusa": {
+      "name": "Senior Softball-USA (SSUSA)",
+      "type": "age-division sanctioning body",
+      "region": "US and international",
+      "website": "https://www.seniorsoftball.com",
+      "current_edition": "2026",
+      "primary_source": "S10",
+      "notes": "Age 40+ Masters and up; 10/11/12 defenders by age division; double first base; commitment line."
+    },
+    "wbsc": {
+      "name": "WBSC (World Baseball Softball Confederation)",
+      "type": "international federation",
+      "region": "World",
+      "website": "https://www.wbsc.org",
+      "current_edition": "2026-2029 slow pitch",
+      "primary_source": "S12",
+      "notes": "Basis for Special Olympics and many national bodies."
+    },
+    "spn": {
+      "name": "Slo-Pitch National (Canada)",
+      "type": "national slo-pitch body",
+      "region": "Canada",
+      "website": "https://www.slo-pitch.com",
+      "current_edition": "2025",
+      "primary_source": "S13",
+      "notes": "Its rule book governs its own national championships and does not require leagues to follow it."
+    },
+    "softball_canada": {
+      "name": "Softball Canada (CASA)",
+      "type": "national governing body (Canada)",
+      "region": "Canada, with provincial special operating rules",
+      "website": "https://softball.ca",
+      "current_edition": "2026/2027",
+      "primary_source": "S15",
+      "notes": "Rule text is behind an online subscription and was NOT read. Provincial documents (Softball Alberta) cite its rule numbers."
+    },
+    "softballnation": {
+      "name": "SoftballNation / BaseballNation",
+      "type": "regional sanctioning body",
+      "region": "Virginia-based (Richmond, Virginia Beach)",
+      "website": "https://www.softballnation.com",
+      "current_edition": "2025",
+      "primary_source": "S16",
+      "notes": "Example of a regional East Coast body with its own book."
+    },
+    "isa": {
+      "name": "ISA (Independent Softball Association / Independent Sports Association)",
+      "type": "sanctioning body",
+      "region": "East Coast heavy (used by Carroll County, MD leagues) and tournaments; listed among major bat-certifying bodies",
+      "website": null,
+      "current_edition": "ISA book (2017-2025 copyright; 2026 Updated file)",
+      "primary_source": "S28",
+      "notes": "Rulebook read in full (127 pages) from a copy David downloaded. Public URL not located. Note: ISA allows stealing by default and uses a 1-1 count with no extra foul."
+    }
+  },
+  "rule_sets": {
+    "usas_2026_adult_slowpitch": {
+      "body": "usas",
+      "edition": "2026",
+      "format": "adult slow pitch (men, women, coed, senior, 16-inch noted)",
+      "applies_to": "Men's/Women's/Coed adult slow pitch except where a Senior or 16-inch note says otherwise",
+      "params": {
+        "field.base_distance_ft": {
+          "value": 70,
+          "rule_ref": "Rule 2 Sec 1 Official Distance Table",
+          "source": "S1",
+          "confidence": "extracted",
+          "note": "Adult men, women, coed and senior all 70 ft. Youth differs."
+        },
+        "field.pitching_distance_ft": {
+          "value": 50,
+          "rule_ref": "Rule 2 Sec 1 Official Distance Table",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "field.fence_ft": {
+          "value": {
+            "men": "300-325",
+            "women": "265-300",
+            "coed": "275-300",
+            "senior": "300-315"
+          },
+          "rule_ref": "Rule 2 Sec 1",
+          "source": "S1",
+          "confidence": "extracted",
+          "note": "Adult page also states minimums of 265 women, 275 coed, 300 men/senior."
+        },
+        "field.batter_box_ft": {
+          "value": "3 x 7",
+          "rule_ref": "Rule 2 Sec 3C",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "field.catcher_box_ft": {
+          "value": "8'5\" wide x 10' long (slow pitch)",
+          "rule_ref": "Rule 2 Sec 3D",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "equipment.ball_12in": {
+          "value": {
+            "cor_max": 0.52,
+            "compression_max_lb": 300.0,
+            "circumference_min_in": 11.875,
+            "weight_min_oz": 6.25
+          },
+          "rule_ref": "Rule 3 Sec 3E(3)",
+          "source": "S2",
+          "confidence": "verbatim",
+          "note": "COR and compression quoted verbatim; circumference/weight from S1."
+        },
+        "equipment.ball_11in": {
+          "value": {
+            "use": "women's and coed female batters",
+            "cor_max": 0.52,
+            "compression_max_lb": 300.0
+          },
+          "rule_ref": "Rule 3 Sec 3F",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "equipment.ball_senior_12in": {
+          "value": {
+            "cor_max": 0.44,
+            "compression_max_lb": 375
+          },
+          "rule_ref": "Rule 3 Sec 3",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "equipment.bat": {
+          "value": {
+            "max_length_in": 34,
+            "max_weight_oz": 38,
+            "max_diameter_in": 2.25,
+            "safety_knob_min_in": 1.6,
+            "grip_in_from_knob": "6-15",
+            "certification": "Must bear the USA Softball certification mark (2000, 2004 or 2013 mark for slow pitch; newer USA Softball marks phasing in) and not be on the USA Softball Non-Approved Bat List. Seniors bats only in Senior play."
+          },
+          "rule_ref": "Rule 3 Sec 1",
+          "source": "S2",
+          "confidence": "verbatim",
+          "note": "34 in / 38 oz quoted verbatim (S2). Other figures and marks from S1 and S23 and league bat notices."
+        },
+        "players.defenders": {
+          "value": 10,
+          "rule_ref": "Rule 4 Sec 1C3a",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "players.extra_player": {
+          "value": "Optional EP: 11 listed, all 11 bat, any 10 play defense; coed 12 with two EPs",
+          "rule_ref": "Rule 4 Sec 1C3b, Rule 18, Rule 11 Sec 2A2",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "players.senior_defenders": {
+          "value": {
+            "50-55-60": 10,
+            "65-70-75": 11
+          },
+          "rule_ref": "Rule 4 Sec 1C3c-d",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "players.minimum_shorthanded": {
+          "value": {
+            "no_EP": 9,
+            "one_EP": 10,
+            "two_EP": 11
+          },
+          "rule_ref": "Rule 4 Sec 1D2a",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "players.coed_composition": {
+          "value": "10 players: 5 male + 5 female, with positioning requirements; 12 with two EPs",
+          "rule_ref": "Rule 4 Sec 1C3e-f",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "pitching.arc_min_ft": {
+          "value": 6,
+          "rule_ref": "Rule 6C Sec 3H",
+          "source": "S2",
+          "confidence": "verbatim"
+        },
+        "pitching.arc_max_ft": {
+          "value": 10,
+          "rule_ref": "Rule 6C Sec 3H",
+          "source": "S2",
+          "confidence": "verbatim",
+          "note": "Senior Slow Pitch maximum is 12 ft (quoted)."
+        },
+        "pitching.arc_max_ft_senior": {
+          "value": 12,
+          "rule_ref": "Rule 6C Sec 3H",
+          "source": "S2",
+          "confidence": "verbatim"
+        },
+        "pitching.release_seconds": {
+          "value": 5,
+          "rule_ref": "Rule 6C Sec 3J",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "pitching.warmup": {
+          "value": "Up to 1 minute and 3 pitches",
+          "rule_ref": "Rule 6C Sec 8",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "pitching.plate_contact": {
+          "value": "Both feet on the ground, one or both in contact with the 24-inch pitcher's plate",
+          "rule_ref": "Rule 6C Sec 1A",
+          "source": "S1",
+          "confidence": "extracted",
+          "note": "Class C, D, E/REC may start from the front edge of the plate; Seniors may start up to 10 ft behind."
+        },
+        "pitching.illegal_pitch": {
+          "value": "Swung-at illegal pitch is nullified; if not swung at, a ball is called",
+          "rule_ref": "Rule 6C Sec 10",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "batting.starting_count": {
+          "value": "1 ball, 1 strike (adult slow pitch except Seniors)",
+          "rule_ref": "Rule 7 Sec 3B",
+          "source": "S2",
+          "confidence": "verbatim"
+        },
+        "batting.foul_ball": {
+          "value": "Each foul ball is a strike, including the third (so a foul with two strikes is an out)",
+          "rule_ref": "Rule 7 Sec 4G / 6N",
+          "source": "S1",
+          "confidence": "extracted",
+          "note": "Matches the glossary line 'For each foul ball, including the third strike' in S2."
+        },
+        "batting.bunt_chop": {
+          "value": "Batter is out for bunting or chopping",
+          "rule_ref": "Rule 7 Sec 6J",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "batting.batting_out_of_order": {
+          "value": "Defense-only appeal",
+          "rule_ref": "Rule 7 Sec 2B,D",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "game.regulation_innings": {
+          "value": 7,
+          "rule_ref": "Rule 5 Sec 3A",
+          "source": "S2",
+          "confidence": "verbatim",
+          "note": "A game called after five or more complete innings is regulation (5-3C)."
+        },
+        "game.time_limit": {
+          "value": "Not set for adult slow pitch in the rulebook; set by league or tournament. Junior Olympic slow pitch: 1 hour 10 minutes.",
+          "rule_ref": "Rule 5 Sec 10D",
+          "source": "S2",
+          "confidence": "verbatim"
+        },
+        "game.run_ahead": {
+          "value": {
+            "default_adult_slow_pitch": "20 after 3 innings, 15 after 4, 10 after 5",
+            "Mens_Class_A_B_Womens_Open_Seniors": "20 after 4 innings, 15 after 5",
+            "16_inch": "12 after 4, 10 after 5"
+          },
+          "rule_ref": "Rule 5 Sec 9A3",
+          "source": "S2",
+          "confidence": "verbatim",
+          "note": "Default line quoted verbatim from S2; division exceptions confirmed in S3."
+        },
+        "game.forfeit": {
+          "value": "Forfeit if a team fails to resume play within two minutes after 'play ball'; minimum-players grace is set by the organization",
+          "rule_ref": "Rule 5 Sec 4D",
+          "source": "S2",
+          "confidence": "verbatim"
+        },
+        "game.tie_breaker": {
+          "value": "Runner starts on second base from the 8th inning on, for Men's 40-Over, Masters 50-Over and Seniors, JO slow pitch (except boys 14/16/18U) and Men's Senior slow pitch. Other adult divisions: not specified in rulebook.",
+          "rule_ref": "Rule 5 Sec 11",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "game.senior_run_cap_per_inning": {
+          "value": "Men's Senior Slow Pitch: 7 (Major, Major Plus) or 5 (AAA, AA), except 7th, last inning at time limit, and extra innings",
+          "rule_ref": "Rule 5 Sec 9C",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "baserunning.stealing": {
+          "value": "Not allowed in slow pitch unless the 'with stealing' division is used (runners may leave once the ball reaches the front edge of home plate)",
+          "rule_ref": "Rule 6G, Rule 8 Sec 4F",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "baserunning.leaving_early": {
+          "value": "Runner must stay in contact until the pitch is batted, touches the ground, or reaches home plate; otherwise out, dead ball, no pitch not declared",
+          "rule_ref": "Rule 8 Sec 7R",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "baserunning.courtesy_runner": {
+          "value": {
+            "adult": "One courtesy runner per inning for a player other than the pitcher; the pitcher may have one if the pitcher bats and reaches base safely (2026 change); coed: one male and one female",
+            "senior": "Unlimited, but each player may be a courtesy runner only once per inning"
+          },
+          "rule_ref": "Rule 8 Sec 9A, 9B",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "baserunning.commitment_line": {
+          "value": "Senior Slow Pitch only: 20-foot marking from a second home plate; once passed the runner cannot return to third base",
+          "rule_ref": "Rule 8 Sec 9B2F",
+          "source": "S2",
+          "confidence": "verbatim",
+          "note": "Adult (non-senior) slow pitch has no commitment line in the rulebook."
+        },
+        "scoring.home_run_limits_per_team_per_game": {
+          "value": {
+            "Class AA": 12,
+            "Class A": 10,
+            "Coed Open": 8,
+            "Men's Class B": 7,
+            "Industrial": 6,
+            "Class C / Masters 35-40-45 over (men, women, coed)": 5,
+            "Church": 4,
+            "Class D": 3,
+            "Class E / REC": 1,
+            "Senior Major Plus": "9 plus one-up",
+            "Senior Major": "6 plus one-up",
+            "Senior AAA": 3,
+            "Senior AA": 1
+          },
+          "rule_ref": "Rule 5 Sec 8, Rule 8 Sec 2M",
+          "source": "S1",
+          "confidence": "extracted",
+          "note": "Excess over-the-fence home runs make the batter-runner out."
+        },
+        "scoring.home_run_running": {
+          "value": "After an over-the-fence home run in adult slow pitch, runners may go straight to the dugout",
+          "rule_ref": "Rule 25 (Rules Supplement)",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "misc.intentional_walk": {
+          "value": "In slow pitch it is awarded as a dead-ball with no pitches",
+          "rule_ref": "Rule 32",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "misc.catcher_box": {
+          "value": "Catcher may not touch the ground outside the catcher's box until the ball is batted, touches ground/plate, hits batter or reaches the box",
+          "rule_ref": "Rules Supplement 8",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "misc.dropped_third_strike": {
+          "value": "Fast pitch only; not applicable in slow pitch",
+          "rule_ref": "Rule 8 Sec 1B",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "misc.strike_zone": {
+          "value": "Between the batter's back shoulder and front knee; Senior uses a 17 x 32.5 inch mat instead (shoulder-to-knee zone eliminated)",
+          "rule_ref": "Rule 1 Strike Zone B, C",
+          "source": "S1",
+          "confidence": "extracted"
+        }
+      }
+    },
+    "usssa_2026_slowpitch": {
+      "body": "usssa",
+      "edition": "2026",
+      "format": "adult slow pitch (Men's, Women's, Mixed classes)",
+      "applies_to": "USSSA and GSL slow pitch, 11 and 12 inch games",
+      "params": {
+        "field.base_distance_ft": {
+          "value": "65 or 70 (70 preferred in adult programs)",
+          "rule_ref": "Rule 1 Sec 3A",
+          "source": "S4",
+          "confidence": "extracted"
+        },
+        "field.pitching_distance_ft": {
+          "value": 50,
+          "rule_ref": "Rule 1 Sec 3B",
+          "source": "S4",
+          "confidence": "extracted",
+          "note": "24 x 6 inch pitcher's plate."
+        },
+        "field.fence_ft": {
+          "value": "Only if special ground rules: 300 min for men's 12-inch; Women's A/B 275-325; Women's C/D 250-325",
+          "rule_ref": "Rule 1 Sec 2",
+          "source": "S4",
+          "confidence": "extracted"
+        },
+        "equipment.bat": {
+          "value": {
+            "max_length_in": 34,
+            "max_weight_oz": 31,
+            "max_diameter_in": 2.25,
+            "certification": "USSSA 1.20 BPF standard with the USSSA Certification Mark (2020 mark required since 2023); bats must be on the licensed list",
+            "knob": "required"
+          },
+          "rule_ref": "Rule 2 Sec 2",
+          "source": "S4",
+          "confidence": "verbatim",
+          "note": "31 oz verbatim in both the 2026 and the 2021/2023 editions. Other bodies allow 38 oz, so do not reuse their weight limit for USSSA leagues."
+        },
+        "equipment.ball": {
+          "value": "Optic yellow cover, blue stitching; must meet USSSA Ball Performance Standards and be on the licensed ball list. COR/compression values not read.",
+          "rule_ref": "Rule 2 Sec 3",
+          "source": "S4",
+          "confidence": "partial"
+        },
+        "players.minimum": {
+          "value": "At least 10 players including a utility short fielder; some programs may start with 9 (Rules 11-13)",
+          "rule_ref": "Rule 5 Sec 1",
+          "source": "S4",
+          "confidence": "verbatim"
+        },
+        "players.roster_max": {
+          "value": 20,
+          "rule_ref": "Rule 3 Definitions / Rule 5 Sec 3",
+          "source": "S4",
+          "confidence": "extracted",
+          "note": "National and World tournament play."
+        },
+        "players.additional_hitter": {
+          "value": "One or two additional hitters; any 10 of 11 or 12 may play defense. Men's Major, AA and A allow only one. Mixed requires one male and one female additional hitter.",
+          "rule_ref": "Rule 5 Sec 6",
+          "source": "S4",
+          "confidence": "extracted"
+        },
+        "players.mixed_composition": {
+          "value": "5 male + 5 female always in the lineup (6 and 6 with the extra hitter); may start with 9 but needs five females; 10th added must be male; 11-inch ball when a female bats, 12-inch when a male bats; sexes alternate; female bats first if starting with 9",
+          "rule_ref": "Rule 14",
+          "source": "S4",
+          "confidence": "extracted"
+        },
+        "pitching.arc_min_ft": {
+          "value": 3,
+          "rule_ref": "Rule 6 Sec 6B",
+          "source": "S4",
+          "confidence": "extracted",
+          "note": "Ball must arc at least 3 ft before passing any part of home plate."
+        },
+        "pitching.arc_max_ft": {
+          "value": 10,
+          "rule_ref": "Rule 6 Sec 6C",
+          "source": "S4",
+          "confidence": "extracted"
+        },
+        "pitching.release_seconds": {
+          "value": 5,
+          "rule_ref": "Rule 6 Sec 5F",
+          "source": "S4",
+          "confidence": "verbatim"
+        },
+        "pitching.practice_pitches": {
+          "value": "Two at start of game or relief; one between innings",
+          "rule_ref": "Rule 6 Sec 3",
+          "source": "S4",
+          "confidence": "extracted"
+        },
+        "batting.starting_count": {
+          "value": "0 balls, 0 strikes",
+          "rule_ref": "Rule 7 Sec 2",
+          "source": "S4",
+          "confidence": "verbatim"
+        },
+        "batting.strikeout_walk": {
+          "value": "Out on 2 strikes; walk on 3 balls",
+          "rule_ref": "Rule 7 Sec 3",
+          "source": "S4",
+          "confidence": "verbatim"
+        },
+        "batting.foul_ball": {
+          "value": "A foul ball not caught is dead; it is a strike unless the batter already has one strike (so a foul with one strike is not a strike; the first foul after one strike keeps the ball live)",
+          "rule_ref": "Rule 7 Sec 8; Rule 7 Sec 2 Note (2021)",
+          "source": "S4",
+          "confidence": "partial",
+          "note": "Wording is easy to misread. Confirm against the full rule text before encoding scoring logic. Local leagues often replace it."
+        },
+        "game.regulation_innings": {
+          "value": 7,
+          "rule_ref": "Rule 4 Sec 3",
+          "source": "S4",
+          "confidence": "verbatim"
+        },
+        "game.extra_innings": {
+          "value": "Play continues until one team leads after a completed inning, or the home team takes the lead in an uncompleted extra inning. No tie-breaker runner in the national rulebook.",
+          "rule_ref": "Rule 4 Sec 3B",
+          "source": "S4",
+          "confidence": "verbatim"
+        },
+        "game.time_limit": {
+          "value": "None in the national rulebook excerpt (leagues set their own)",
+          "rule_ref": "Rule 4",
+          "source": "S4",
+          "confidence": "partial"
+        },
+        "game.forfeit": {
+          "value": "Forfeit score 7-0 for the team not at fault; state programs may adopt a grace period",
+          "rule_ref": "Rule 4 Sec 9",
+          "source": "S4",
+          "confidence": "verbatim"
+        },
+        "game.run_rule_flip_flop": {
+          "value": {
+            "Men's A/B/C": "25 after 3, 20 after 4, 15 after 5 (flip-flop after 2nd/3rd/4th)",
+            "Men's D/E": "20 after 3, 15 after 4, 10 after 5",
+            "Women's Major, A-E": "20 after 3, 15 after 4, 10 after 5",
+            "Mixed Major": "30 after 3, 20 after 4, 15 after 5",
+            "Mixed B/C/D/E": "20 after 3, 15 after 4, 10 after 5"
+          },
+          "rule_ref": "Rule 4 Sec 3E-F; Rule 11",
+          "source": "S4",
+          "confidence": "extracted",
+          "note": "Source table lists Men's B, C together at 25/20/15; the Rule 11 excerpt groups Men's A, B, C. Verify the class grouping before use."
+        },
+        "baserunning.leave_base": {
+          "value": "Runners must stay in contact until the pitched ball reaches or passes home plate, is batted or hits the ground",
+          "rule_ref": "Rule 8 Sec 11",
+          "source": "S4",
+          "confidence": "extracted"
+        },
+        "baserunning.courtesy_runner": {
+          "value": "Allowed for an injured player (Rule 8 Sec 13 per 2026 changes list); one per inning; any male for a male, any female for a female; mixed: one male and one female per inning",
+          "rule_ref": "Rule 8 Sec 13",
+          "source": "S4",
+          "confidence": "partial"
+        },
+        "baserunning.commitment_line": {
+          "value": "Appears on the field diagram; text rule not found in the portion read",
+          "rule_ref": "Rule 1 diagram",
+          "source": "S4",
+          "confidence": "partial"
+        },
+        "scoring.home_run_limits": {
+          "value": {
+            "Men's Major": 16,
+            "Men's AA": 12,
+            "Men's A": 12,
+            "Men's B": 8,
+            "Men's C": 5,
+            "Men's D": "3 then inning-ending",
+            "Men's E": "1 then inning-ending",
+            "Women's Major": "unlimited",
+            "Women's A": 6,
+            "Women's B": 4,
+            "Women's C": "2 then inning-ending",
+            "Women's D": "1 then inning-ending",
+            "Women's E": "0 inning-ending",
+            "Mixed Major male": 8,
+            "Mixed Major female": "unlimited",
+            "Mixed B": 8,
+            "Mixed C": 5,
+            "Mixed D": "3 then inning-ending",
+            "Mixed E": "1 then inning-ending"
+          },
+          "rule_ref": "Rule 11 (USSSA column)",
+          "source": "S4",
+          "confidence": "extracted",
+          "note": "Each class also has a Designated Home Run Hitter (DHH) allowance in addition."
+        },
+        "scoring.dhh": {
+          "value": "Designated Home Run Hitter may homer without penalty each at bat; must be named before the game",
+          "rule_ref": "Rule 11",
+          "source": "S4",
+          "confidence": "extracted"
+        },
+        "misc.infield_fly": {
+          "value": "Applies with runners on 1st and 2nd or bases loaded with fewer than two out",
+          "rule_ref": "Rule 7 Sec 3J",
+          "source": "S4",
+          "confidence": "verbatim"
+        },
+        "misc.concussion": {
+          "value": "A player showing concussion signs must leave and cannot return that day without written clearance",
+          "rule_ref": "Rule 5 Sec 4D",
+          "source": "S4",
+          "confidence": "extracted"
+        }
+      }
+    },
+    "nsa_2024_adult_slowpitch": {
+      "body": "nsa",
+      "edition": "2024 (2026 PDF unread; 2026 change list shows only a Senior net rule)",
+      "format": "adult slow pitch (men's, women's, coed, church, senior, 16-inch)",
+      "applies_to": "NSA sanctioned adult slow pitch",
+      "params": {
+        "field.base_distance_ft": {
+          "value": 70,
+          "rule_ref": "Rule 2 Sec 4a",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "field.pitching_distance_ft": {
+          "value": 53,
+          "rule_ref": "Rule 2 Sec 4c",
+          "source": "S7",
+          "confidence": "partial",
+          "note": "Printed as 53 ft 'from rear of plate to front of rubber' (same figure in SoftballNation S16). Differs from USA/USSSA 50 ft; confirm against the printed diagram."
+        },
+        "field.fence_ft": {
+          "value": {
+            "men_min": 275,
+            "women_min": 250
+          },
+          "rule_ref": "Rule 2 Sec 1",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "field.boxes": {
+          "value": "Batter's box 3 x 7; catcher's box 10 ft long x 8 ft 5 in wide",
+          "rule_ref": "Rule 2 Sec 3",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "equipment.bat": {
+          "value": {
+            "max_length_in": 34,
+            "max_weight_oz": 38,
+            "max_diameter_in": 2.25,
+            "grip_min_in": 10,
+            "certification": "NSA logo and BPF 1.20 or less; field compression test of 220 or 240 referenced"
+          },
+          "rule_ref": "Rule 3 Sec 1",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "equipment.ball": {
+          "value": {
+            "men": "12 inch",
+            "women": "11 inch",
+            "cover": "single layer, NSA logo required"
+          },
+          "rule_ref": "Rule 3 Sec 2",
+          "source": "S7",
+          "confidence": "extracted",
+          "note": "COR/compression not read."
+        },
+        "players.defenders": {
+          "value": {
+            "max": 10,
+            "min": 8
+          },
+          "rule_ref": "Rule 4 Sec 1",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "players.extra_players": {
+          "value": "One or two EPs, declared before the game; not allowed if the team starts with 8",
+          "rule_ref": "Rule 4 Sec 2",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "pitching.arc_min_ft": {
+          "value": 6,
+          "rule_ref": "Rule 6 Sec 3c",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "pitching.arc_max_ft": {
+          "value": 10,
+          "rule_ref": "Rule 6 Sec 3c",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "pitching.delivery": {
+          "value": "Hand below the hip; full stop 1-5 seconds before delivery (16-inch: 10 seconds)",
+          "rule_ref": "Rule 6 Sec 3b, 1b",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "batting.starting_count": {
+          "value": "1 ball, 1 strike",
+          "rule_ref": "Rule 7 Sec 1",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "batting.foul_ball": {
+          "value": "Every foul is a strike including the third (out)",
+          "rule_ref": "Rule 7 Sec 8",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "game.run_rule": {
+          "value": {
+            "standard_adult": "15 after 3 innings, 12 after 4, 10 after 5",
+            "Men's B (as excerpted)": "20 after 3, 20 after 4, 12 after 5"
+          },
+          "rule_ref": "Rule 5 Sec 4 exception",
+          "source": "S7",
+          "confidence": "partial",
+          "note": "Men's B line looks unusual (20 after 4). Verify. A trailing home team still bats."
+        },
+        "game.tie": {
+          "value": "Extra innings until one side leads after a complete inning; no other tie-breaker in the excerpt",
+          "rule_ref": "Rule 5 Sec 4a",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "game.forfeit": {
+          "value": "Refuse to start or continue, or fail to resume within two minutes after 'play ball': 7-0; grace set by organization",
+          "rule_ref": "Rule 5 Sec 5",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "baserunning.courtesy_runner": {
+          "value": "One per player per inning, plus an additional one for the pitcher; not recorded as a substitute",
+          "rule_ref": "Rule 4 Sec 9",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "baserunning.stealing": {
+          "value": "Runs do not score if a runner leaves early before the pitch reaches the plate; slides not required",
+          "rule_ref": "Rule 5 Sec 7c3, Rule 8 intro",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "baserunning.commitment_line": {
+          "value": "16-inch Senior: 3 ft commitment line 35 ft from home plate; adult 12-inch not found",
+          "rule_ref": "Rule 8 Sec 1 p.71",
+          "source": "S7",
+          "confidence": "partial"
+        },
+        "scoring.home_run_limits": {
+          "value": {
+            "A": 8,
+            "B": 6,
+            "C": 4,
+            "D": 2,
+            "E": "1 then inning-ending"
+          },
+          "rule_ref": "Rule 5 Sec 9-10",
+          "source": "S7",
+          "confidence": "extracted",
+          "note": "Includes 'one-up' rule; extra home runs are outs."
+        },
+        "coed.formats": {
+          "value": {
+            "5/5": "10 players, 5 male + 5 female; 12 with EP (6/6)",
+            "6/4": "6 male + 4 female, max two male batters in a row",
+            "7/3": "7 male + 3 female (8/4 with two EPs), max three male batters in a row"
+          },
+          "rule_ref": "Coed rules pp. 51-54",
+          "source": "S7",
+          "confidence": "extracted",
+          "note": "Men use 12-inch, women 11-inch; sexes alternate; courtesy runners match sex; coed run rule 15/3, 12/4, 10/5."
+        },
+        "church.rules": {
+          "value": "Member of the church before July 1 and letter certifying membership; Competitive 2 HR with one-up, Recreation 1 HR with progressive penalty",
+          "rule_ref": "Rule 5 Sec 10; Art. XIII Sec 10",
+          "source": "S7",
+          "confidence": "extracted"
+        },
+        "changes_2026": {
+          "value": "2026 change list visible: Senior Rule 2 Sec 7 addition. If a net is used, the pitcher may not be first to touch a batted ball; ball dead, batter awarded first, runners advance one base.",
+          "rule_ref": "2026 convention vote",
+          "source": "S8",
+          "confidence": "extracted"
+        }
+      },
+      "superseded_by": "nsa_2026_adult_slowpitch"
+    },
+    "ssusa_2026_senior": {
+      "body": "ssusa",
+      "edition": "2026",
+      "format": "senior slow pitch (men 40+/50+ to 85+, women 40+/50+ to 70+)",
+      "applies_to": "SSUSA tournaments, qualifiers, and the many senior leagues that adopt it",
+      "params": {
+        "field.base_distance_ft": {
+          "value": "70 (65 allowed for men 75+ and women 50+ at director's discretion)",
+          "rule_ref": "Sec 2.4",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "field.pitching_distance_ft": {
+          "value": 50,
+          "rule_ref": "Sec 2.3A",
+          "source": "S10",
+          "confidence": "extracted",
+          "note": "Rubber 24 x 6 inches."
+        },
+        "field.fence_ft": {
+          "value": {
+            "men_min_recommended": 300,
+            "women_min_recommended": 275
+          },
+          "rule_ref": "Sec 2.5",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "field.bases": {
+          "value": "15-inch bases; first base is a 15 x 30 inch double base (white fair, colored foul)",
+          "rule_ref": "Sec 2.3C",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "equipment.bat": {
+          "value": {
+            "max_length_in": 34,
+            "max_weight_oz": 38,
+            "certification": "SSUSA-certified senior bat; USSSA also requires USSSA mark on senior bats"
+          },
+          "rule_ref": "Sec 3.4B",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "equipment.ball": {
+          "value": {
+            "men": "12 inch",
+            "women": "11 inch",
+            "cor_max": 0.44,
+            "compression_max_lb": 375
+          },
+          "rule_ref": "Sec 3.5C-D",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "players.defenders": {
+          "value": {
+            "Men 40-Masters, 50+, 55+, 60+, Women 40": 10,
+            "Men 65+ to 80+, Women 50+ to 70+": 11,
+            "Men 85+": 12
+          },
+          "rule_ref": "Sec 4.3(1); S11",
+          "source": "S10",
+          "confidence": "extracted",
+          "note": "Summary S11 says Men 40-60 and Women 40 play 10; may start with one fewer."
+        },
+        "players.roster_max": {
+          "value": "Twice the defenders: 20, 22, 24",
+          "rule_ref": "Sec 4.2",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "pitching.arc": {
+          "value": {
+            "min_ft": 6,
+            "max_ft": 12
+          },
+          "rule_ref": "Sec 6.3, 6.14",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "pitching.release": {
+          "value": "One foot in a 2 x 10 ft box (no 'walking the box'); masks required",
+          "rule_ref": "S11",
+          "source": "S11",
+          "confidence": "extracted"
+        },
+        "batting.starting_count": {
+          "value": "1 ball 1 strike (source wording garbled; summary S11 says 1-1)",
+          "rule_ref": "Sec 6.2, 7.4",
+          "source": "S10",
+          "confidence": "partial"
+        },
+        "batting.foul_ball": {
+          "value": "One 'waste foul' allowed after two strikes; each foul, including a third strike, is a strike",
+          "rule_ref": "Sec 6.2, 7.4(D)",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "baserunning.commitment_line": {
+          "value": "Minimum 6-foot line placed 30 feet from home plate up the third-base line; once crossed the runner cannot return to third; once both feet cross, cannot be tagged out, defender must touch the strike mat",
+          "rule_ref": "Sec 1.15; S11",
+          "source": "S10",
+          "confidence": "extracted",
+          "note": "Differs from USA Softball Senior's 20 ft from a second home plate."
+        },
+        "baserunning.courtesy_runner": {
+          "value": "Any listed player; same courtesy runner once per inning; 85+ may use courtesy runners to first base (2026 one-year trial)",
+          "rule_ref": "Sec 8.5(1), 8.4(1)",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "game.time_limits": {
+          "value": {
+            "round_robin_seeding": "65 min + open inning (70 for full round robin)",
+            "bracket": "70 min + open inning",
+            "championship": "80 min + open inning"
+          },
+          "rule_ref": "Sec 5.4C",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "game.tie": {
+          "value": "Extra innings; international tie-breaker (runner on second) applies",
+          "rule_ref": "Sec 5.4(B), 5.4(2)",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "game.run_cap_per_inning": {
+          "value": "5 runs per inning except final inning; Major-Plus 40+ to 70+: 7",
+          "rule_ref": "Sec 5.5(1), 5.7(C)",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "game.mercy": {
+          "value": {
+            "Major-Plus 40+ to 70+": "22 after 4 innings or 15 after 5 or 6",
+            "all other divisions": "20 after 4 or 15 after 5 or 6"
+          },
+          "rule_ref": "Sec 5.5(3)",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "game.flip_flop": {
+          "value": "Visitors lead by 10+ entering the open inning: home bats first",
+          "rule_ref": "Sec 5.5(2)",
+          "source": "S10",
+          "confidence": "extracted"
+        },
+        "scoring.home_run_limits": {
+          "value": {
+            "Major-Plus 50+ to 70+": 9,
+            "Major-Plus Men's 40-Masters": 10,
+            "Major": 6,
+            "Major 40-Masters": 8,
+            "AAA": 3,
+            "AAA 40-Masters": 6,
+            "AA": 1,
+            "AA 40-Masters": 3
+          },
+          "rule_ref": "Sec 8.4(2)-(5)",
+          "source": "S10",
+          "confidence": "partial",
+          "note": "Values as read from the excerpt (AAA 3, or 6 for 40-Masters). Confirm the full table before coding. Excess HRs are dead-ball outs; hit-and-sit allowed."
+        }
+      }
+    },
+    "wbsc_2026_2029_slowpitch": {
+      "body": "wbsc",
+      "edition": "2026-2029",
+      "format": "international slow pitch (men, women, co-ed)",
+      "applies_to": "WBSC competitions and as a model for national bodies and Special Olympics",
+      "params": {
+        "game.regulation_innings": {
+          "value": "7, with home-team-ahead exceptions",
+          "rule_ref": "Rule 1.2.1",
+          "source": "S12",
+          "confidence": "extracted"
+        },
+        "game.run_ahead": {
+          "value": "20 after 4 innings, 15 after 5 (all tournaments/championships)",
+          "rule_ref": "Rule 1.2.3",
+          "source": "S12",
+          "confidence": "extracted"
+        },
+        "game.tie_breaker": {
+          "value": "Runner on second from the top of the 8th (batter 10th or 11th; 12th in co-ed with EPs)",
+          "rule_ref": "Rule 1.2.4",
+          "source": "S12",
+          "confidence": "extracted"
+        },
+        "players.lineup": {
+          "value": "At least 10 (or 11 with an Extra Player); co-ed 10 (5 male + 5 female) or 12 with two EPs; all hitters bat, any 10 defend",
+          "rule_ref": "Rule 3.2.2, 3.1.5, 3.2.4",
+          "source": "S12",
+          "confidence": "extracted"
+        },
+        "pitching.arc": {
+          "value": {
+            "min_ft": 6,
+            "max_ft": 12,
+            "metric": "1.83 m to 3.65 m"
+          },
+          "rule_ref": "Rule 4.3.7(i)",
+          "source": "S12",
+          "confidence": "extracted"
+        },
+        "pitching.delivery": {
+          "value": "Warm-up 3 pitches in one minute; full stop 1-10 seconds; release within 10 seconds; quick pitch prohibited",
+          "rule_ref": "Rule 4.3.1-4.3.8",
+          "source": "S12",
+          "confidence": "extracted"
+        },
+        "equipment.ball_coed": {
+          "value": "Male batters 12-inch, female batters 11-inch",
+          "rule_ref": "Rule 2.3.3b",
+          "source": "S12",
+          "confidence": "extracted"
+        },
+        "game.charged_conferences": {
+          "value": "3 per seven-inning game, 1 per extra inning",
+          "rule_ref": "Rule 4.2.1",
+          "source": "S12",
+          "confidence": "extracted"
+        },
+        "field.dimensions": {
+          "value": "In Appendix 1 (not read)",
+          "rule_ref": "Rule 2.2.2",
+          "source": "S12",
+          "confidence": "partial"
+        }
+      }
+    },
+    "spn_2025_slopitch": {
+      "body": "spn",
+      "edition": "2025",
+      "format": "Canadian slo-pitch (national championships)",
+      "applies_to": "Slo-Pitch National championships; leagues may adopt",
+      "params": {
+        "field.base_distance_ft": {
+          "value": "70 (65 where facility cannot fit 70)",
+          "rule_ref": "Rule 1 Sec 3A",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "field.pitching_zone": {
+          "value": "24 in wide pitching zone, 50-65 ft from original home plate as printed",
+          "rule_ref": "Rule 1 Sec 3B, 12",
+          "source": "S13",
+          "confidence": "partial",
+          "note": "Range as extracted; verify."
+        },
+        "field.commitment_line": {
+          "value": "20 ft from the corner of original home plate, at least 6 ft into foul territory",
+          "rule_ref": "Rule 1 Sec 9",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "equipment.bat": {
+          "value": {
+            "max_length_in": 34,
+            "max_weight_oz": 38,
+            "max_diameter_in": 2.25,
+            "safety_grip_min_in": 10
+          },
+          "rule_ref": "Rule 2 Sec 1",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "equipment.ball": {
+          "value": {
+            "11in": "circ 10 7/8-11 1/8 in, 5.5-6.5 oz",
+            "12in": "circ 11 7/8-12 1/8 in, 6-7 oz"
+          },
+          "rule_ref": "Rule 2 Sec 2",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "equipment.strike_mat": {
+          "value": "22 in wide x 40 in long",
+          "rule_ref": "Rule 2 Sec 3B",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "pitching.arc": {
+          "value": {
+            "min_ft": 6,
+            "max_ft": 12
+          },
+          "rule_ref": "Rule 6 Sec 4B",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "pitching.timing": {
+          "value": "Deliver within 5 seconds; next pitch within 20 seconds of catcher return",
+          "rule_ref": "Rule 6 Sec 3C, 4D",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "batting.starting_count": {
+          "value": "1 ball, 1 strike",
+          "rule_ref": "Rule 7 Sec 1B",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "players.defenders": {
+          "value": "10 (11 allowed for Men's +65 and Women's Seniors); minimum 10 to start",
+          "rule_ref": "Rule 5 Sec 3",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "game.mercy": {
+          "value": "12 runs after five or more complete innings, or 20 after four",
+          "rule_ref": "Rule 4 Sec 4E",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "game.run_cap_per_inning": {
+          "value": "6 runs per inning unless the umpire declares an open inning",
+          "rule_ref": "Rule 4 Sec 4F",
+          "source": "S13",
+          "confidence": "extracted"
+        },
+        "game.tie_breaker": {
+          "value": "Top of the 8th, runner on second with one out",
+          "rule_ref": "Rule 4 Sec 4B",
+          "source": "S13",
+          "confidence": "extracted"
+        }
+      }
+    },
+    "softballnation_2025_slowpitch": {
+      "body": "softballnation",
+      "edition": "2025",
+      "format": "adult slow pitch (Virginia-based regional body)",
+      "applies_to": "SoftballNation sanctioned play",
+      "params": {
+        "field.base_distance_ft": {
+          "value": 70,
+          "rule_ref": "Rule 1 Sec 4",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "field.pitching_distance_ft": {
+          "value": 53,
+          "rule_ref": "Rule 1 Sec 5",
+          "source": "S16",
+          "confidence": "partial",
+          "note": "Same 53 ft figure as NSA 2024."
+        },
+        "field.fence_ft": {
+          "value": {
+            "men_min": 275
+          },
+          "rule_ref": "Rule 1 Sec 1a",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "equipment.bat": {
+          "value": {
+            "max_length_in": 34,
+            "max_weight_oz": 38,
+            "certification": "BPF 1.20 stamp (wood exempt); safety knob"
+          },
+          "rule_ref": "Rule 2 Sec 1",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "equipment.ball": {
+          "value": {
+            "men": "12 inch",
+            "women": "11 inch",
+            "cor_max_men": 0.44,
+            "cor_max_women": 0.47,
+            "compression_max_lb": 400
+          },
+          "rule_ref": "Rule 2 Sec 2",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "pitching.arc": {
+          "value": {
+            "min_ft": 6,
+            "max_ft": 10,
+            "note": "hand below the hip"
+          },
+          "rule_ref": "Rule 5 Sec 3b-c",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "batting.foul_ball": {
+          "value": "Each foul is a strike including the final one; foul on second strike is an out",
+          "rule_ref": "Rule 6 Sec 7, 8j",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "batting.starting_count": {
+          "value": "'maximum of 3 balls and a minimum of 2 strikes'; starting count not clearly stated",
+          "rule_ref": "Rule 6 Sec 1f",
+          "source": "S16",
+          "confidence": "partial"
+        },
+        "players.roster": {
+          "value": "8-12 players with extra hitter; defense 8-10; one re-entry per starter",
+          "rule_ref": "Rule 3 Sec 1, 3",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "game.run_rule": {
+          "value": "Adult tournaments: 20 after 3, 15 after 4, 10 after 5",
+          "rule_ref": "Rule 4 Sec 9",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "game.length_tie": {
+          "value": "7 innings; extra innings start with a runner on second",
+          "rule_ref": "Rule 4 Sec 9",
+          "source": "S16",
+          "confidence": "extracted"
+        },
+        "scoring.home_run_limits": {
+          "value": "Gold 5 plus 1; Silver 3; Bronze 1; extra homers are outs or end the inning",
+          "rule_ref": "Rule 4 Sec 5",
+          "source": "S16",
+          "confidence": "extracted"
+        }
+      }
+    },
+    "softball_alberta_2026_slopitch": {
+      "body": "softball_canada",
+      "edition": "2026 (Softball Alberta category rules citing Softball Canada rule numbers)",
+      "format": "Canadian provincial slo-pitch",
+      "applies_to": "Alberta provincial championships; shows how Softball Canada rules are modified locally",
+      "params": {
+        "game.mercy": {
+          "value": "25 runs after 2.5-3 innings, 20 after 3.5-4, 15 after 4.5-6",
+          "rule_ref": "Category rules",
+          "source": "S14",
+          "confidence": "extracted"
+        },
+        "game.length": {
+          "value": "7 innings (5 if weather/darkness); no new inning after 1 hour 15 minutes; tie-breaker from the 8th with runner on second",
+          "rule_ref": "SC Rule 1.2.4",
+          "source": "S14",
+          "confidence": "extracted"
+        },
+        "batting.starting_count_senior": {
+          "value": "1 ball, 1 strike (Senior categories)",
+          "rule_ref": "Senior categories",
+          "source": "S14",
+          "confidence": "extracted"
+        },
+        "scoring.senior_home_run": {
+          "value": "Walk-off home runs; limit of 7 (Senior)",
+          "rule_ref": "Senior categories",
+          "source": "S14",
+          "confidence": "extracted"
+        },
+        "baserunning.commitment": {
+          "value": "Live plate, no commitment line",
+          "rule_ref": "Category rules",
+          "source": "S14",
+          "confidence": "extracted"
+        },
+        "baserunning.temporary_runner": {
+          "value": "Temporary runner for a pitcher on base; optional until 2 outs",
+          "rule_ref": "SC SP Rule 3.2.6g",
+          "source": "S14",
+          "confidence": "extracted"
+        },
+        "game.charged_conferences": {
+          "value": "One offensive per inning, three defensive per pitcher",
+          "rule_ref": "SC Rules 4.2.1, 5.2",
+          "source": "S14",
+          "confidence": "extracted"
+        },
+        "unread": {
+          "value": "Softball Canada's own Slo-Pitch rules (field, bat, ball, arc) are paywalled and not captured",
+          "rule_ref": null,
+          "source": "S15",
+          "confidence": "partial"
+        }
+      }
+    },
+    "nsa_2026_adult_slowpitch": {
+      "body": "nsa",
+      "edition": "2026",
+      "format": "adult slow pitch (men's, women's, coed, church, senior)",
+      "applies_to": "NSA sanctioned adult slow pitch",
+      "params": {
+        "field.base_distance_ft": {
+          "value": 70,
+          "rule_ref": "Rule 2 Sec 1 (distance table)",
+          "source": "S27",
+          "confidence": "extracted"
+        },
+        "field.pitching_distance_ft": {
+          "value": 53,
+          "rule_ref": "Rule 2 Sec 1c",
+          "source": "S27",
+          "confidence": "verbatim",
+          "note": "'53 feet from the rear tip of the plate to the front edge of the pitching plate' (men and women adult). Senior Women 50 ft. Confirmed in 2026; same as 2024. Differs from USA Softball/USSSA 50 ft."
+        },
+        "equipment.bat": {
+          "value": {
+            "max_length_in": 34,
+            "max_weight_oz": 38,
+            "certification": "must meet NSA bat standards"
+          },
+          "rule_ref": "Rule 3 Sec 1a",
+          "source": "S27",
+          "confidence": "verbatim"
+        },
+        "players.defenders": {
+          "value": {
+            "max": 10,
+            "min": 8
+          },
+          "rule_ref": "Rule 4; forfeit if fewer than eight",
+          "source": "S27",
+          "confidence": "extracted",
+          "note": "Teams may never play more than ten defensively. EP optional (one or two)."
+        },
+        "pitching.arc_min_ft": {
+          "value": 6,
+          "rule_ref": "Rule 6 Sec 3c",
+          "source": "S27",
+          "confidence": "verbatim"
+        },
+        "pitching.arc_max_ft": {
+          "value": 10,
+          "rule_ref": "Rule 6 Sec 3c",
+          "source": "S27",
+          "confidence": "verbatim"
+        },
+        "batting.starting_count": {
+          "value": "1 ball, 1 strike",
+          "rule_ref": "Rule 7 Sec 1",
+          "source": "S27",
+          "confidence": "verbatim",
+          "note": "'automatically assumes a one (1) ball and one strike (1) count'"
+        },
+        "batting.foul_ball": {
+          "value": "Strike for each foul ball not legally caught, including the third strike (foul with two strikes is an out)",
+          "rule_ref": "Rule 7",
+          "source": "S27",
+          "confidence": "extracted"
+        },
+        "game.run_rule": {
+          "value": {
+            "Men C, D, E and all other adult classes": "15 after 3, 12 after 4, 10 after 5",
+            "Men A and B": "20 after 3, 20 after 4, 12 after 5",
+            "note": "A trailing home team still bats in its half"
+          },
+          "rule_ref": "Rule 5 Sec 4 exception",
+          "source": "S27",
+          "confidence": "verbatim",
+          "note": "Resolves the 2024 'unusual Men's B' flag: the rule really lists A and B together as 20/20/12."
+        },
+        "game.tie": {
+          "value": "Extra innings until one side leads after a complete inning",
+          "rule_ref": "Rule 5 Sec 4a",
+          "source": "S27",
+          "confidence": "verbatim"
+        },
+        "game.forfeit": {
+          "value": "Score 7-0. Forfeit if play is not resumed within two minutes after 'play ball', or fewer than eight players; arrival grace period set by the organization",
+          "rule_ref": "Rule 5 Sec 5",
+          "source": "S27",
+          "confidence": "verbatim"
+        },
+        "scoring.home_run_limits": {
+          "value": {
+            "A": "8 and one-up",
+            "B": "6 and one-up",
+            "C": "4 and one-up",
+            "D": "2 and one-up",
+            "E": "1 then inning-ending out",
+            "combination_tournaments": "E vs D 1, E vs C 2, D vs C 3, D vs B 4, D vs A 5, C vs B 5, C vs A 6, B vs A 7 (each plus one-up)"
+          },
+          "rule_ref": "Rule 5 Sec 9",
+          "source": "S27",
+          "confidence": "verbatim",
+          "note": "One-up: no team may ever be more than one home run ahead of the other; extra over-the-fence homers are outs."
+        },
+        "baserunning.courtesy_runner": {
+          "value": "One courtesy runner per inning for a player, plus an additional one for the pitcher; any rostered player; coed: one female per inning; not recorded as a substitute; a player needing one has no per-inning cap on times",
+          "rule_ref": "Rule 4 Sec 9; Rule 11 Sec 3",
+          "source": "S27",
+          "confidence": "extracted"
+        }
+      }
+    },
+    "isa_2026_adult_slowpitch": {
+      "body": "isa",
+      "edition": "ISA book (copyright 2017-2025; file named 2026 Updated)",
+      "format": "adult slow pitch (men's Open/Elite/D/E/Rec, women, coed, senior program)",
+      "applies_to": "ISA sanctioned tournaments and leagues (used e.g. by Carroll County, MD)",
+      "params": {
+        "field.base_distance_ft": {
+          "value": 70,
+          "rule_ref": "The Playing Field table",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "field.pitching_distance_ft": {
+          "value": "Pitcher's plate 50 ft from home; table lists 50-60 ft; pitcher's box releases from 50 to 56 ft",
+          "rule_ref": "The Playing Field; Legal Delivery",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "field.fence_ft": {
+          "value": {
+            "min": 275,
+            "max": 350,
+            "note": "all fence distances are suggested"
+          },
+          "rule_ref": "The Playing Field",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "equipment.bat": {
+          "value": {
+            "max_length_in": 34,
+            "max_weight_oz": 38,
+            "max_diameter_in": 2.25,
+            "certification": "non-wood bats must meet 1.20 or less bat performance factor (NTS testing); ISA-stamped and on the approved list for senior play (1.21 senior bats and 1.20 approved bats)"
+          },
+          "rule_ref": "Equipment, bat section",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "equipment.ball": {
+          "value": "Must carry the ISA stamp with COR and compression; COR/compression values not confirmed for adult play",
+          "rule_ref": "Equipment, ball section",
+          "source": "S28",
+          "confidence": "partial"
+        },
+        "pitching.arc_min_ft": {
+          "value": 6,
+          "rule_ref": "Legal Delivery C",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "pitching.arc_max_ft": {
+          "value": 10,
+          "rule_ref": "Legal Delivery C",
+          "source": "S28",
+          "confidence": "verbatim",
+          "note": "Senior program: 12 ft."
+        },
+        "pitching.release_seconds": {
+          "value": 3,
+          "rule_ref": "Legal Delivery B",
+          "source": "S28",
+          "confidence": "verbatim",
+          "note": "Release within 3 seconds of wind-up start or 'play ball'; otherwise dead ball and a ball."
+        },
+        "batting.starting_count": {
+          "value": "1 ball, 1 strike, with no extra foul",
+          "rule_ref": "Ball/Strike Count and Foul Balls",
+          "source": "S28",
+          "confidence": "verbatim",
+          "note": "'ISA Slow Pitch has a 1 and 1 pitch count, with no extra foul.' A foul ball with the starting strike is an out."
+        },
+        "batting.foul_ball": {
+          "value": "Batter is out when not swinging at the 2nd strike, or when the next pitch is called a strike or a foul ball (a foul after one strike is out)",
+          "rule_ref": "Strike definition; Ball/Strike Count",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "game.regulation_innings": {
+          "value": 7,
+          "rule_ref": "Regulation Game B",
+          "source": "S28",
+          "confidence": "verbatim",
+          "note": "Regulation tie declared if called with equal score after at least 3.5 innings."
+        },
+        "game.run_rule": {
+          "value": {
+            "Men's Open": "20 after 3, 15 after 4, 12 after 5",
+            "Men's Elite": "20 after 3, 15 after 4, 12 after 5",
+            "Men's D": "15 after 3, 12 after 4, 10 after 5",
+            "Men's E / Rec": "15 after 3, 12 after 4, 10 after 5",
+            "Women": "15 after 3, 12 after 4, 10 after 5",
+            "Co-ed": "15 after 3, 12 after 4, 10 after 5"
+          },
+          "rule_ref": "Regulation Game E",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "game.tie_breaker": {
+          "value": "From the top of the 8th, One Pitch format and the last batter of the previous inning starts on second base (international tie-breaker); continues until a side leads after a complete inning",
+          "rule_ref": "Extra Innings / International Tie Breaker",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "game.forfeit": {
+          "value": "Forfeit if play is not resumed within two minutes after 'play ball', refusal to start or continue, or too few players; tournament directors may allow a grace period in the first round",
+          "rule_ref": "Forfeited Games",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "scoring.home_run_limits": {
+          "value": {
+            "Men's Open": "9, excess are outs",
+            "Men's Elite": "6, excess are outs",
+            "Men's D": "3, excess are inning-ending outs",
+            "Men's E": "1, excess are inning-ending outs",
+            "Men's REC": "0: first HR is an inning-ending out; second and beyond is an inning-ending out plus offensive ejection"
+          },
+          "rule_ref": "Home Run Limits / Penalty",
+          "source": "S28",
+          "confidence": "verbatim",
+          "note": "Batters hitting a home run do not have to touch a base. Class by state director; roster restrictions on drop-downs."
+        },
+        "players.defenders": {
+          "value": {
+            "max": 10,
+            "min_coed": 8
+          },
+          "rule_ref": "Defensive Positioning; coed roster rules",
+          "source": "S28",
+          "confidence": "extracted",
+          "note": "Traditional Co-ed: 5 male + 5 female (6/6 or 5 male + 6 female with extra hitters); may play with 8 (4 male + 4 female); never more males than females; may start with a minimum of four females. A second coed format uses 7 male + 3 female (8/4 with extra hitters), minimum 8 players (5 male + 3 female). Max 10 on defense."
+        },
+        "players.extra_player": {
+          "value": "One or two extra players optional, listed on the lineup card; all lineup players bat, any 10 play defense",
+          "rule_ref": "Extra Player",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "baserunning.courtesy_runner": {
+          "value": "Two roles chosen at the coin toss: a Bandit (runs only for the pitcher) and a Base Burglar (any rostered player, runs for anyone else, may run multiple times per half-inning). Coed: one male and one female burglar. A runner who reaches bat while on base is out",
+          "rule_ref": "Definitions; Base Burglar",
+          "source": "S28",
+          "confidence": "verbatim"
+        },
+        "baserunning.stealing": {
+          "value": "Allowed (with liability to be put out) after a pitch hits the ground, hits home plate or crosses the front plane of home plate; not allowed after a hit batter or a swing and miss",
+          "rule_ref": "Stealing definition",
+          "source": "S28",
+          "confidence": "verbatim",
+          "note": "Some leagues turn stealing off (Carroll County women's)."
+        },
+        "senior_program": {
+          "value": {
+            "count": "1 and 1 with extra foul",
+            "arc": "6 to 12 ft",
+            "rubber": "50 ft with up to 10 ft behind",
+            "courtesy_runner": "unlimited, but each may run once per inning",
+            "run_rule": "AA/AAA/Major 20 after 4, 15 after 5; Major Plus 22 after 4",
+            "inning_run_cap": 5,
+            "home_runs": "hit and sit; Major Plus 9, Major 6, AAA 3, AA 1",
+            "pool_play_time": "65 minutes, finish the inning, plus one"
+          },
+          "rule_ref": "Senior Program",
+          "source": "S28",
+          "confidence": "verbatim"
+        }
+      }
+    }
+  },
+  "variants": {
+    "16_inch": {
+      "description": "Chicago-style 16-inch slow pitch ('clincher'): 16-inch ball, men fielding barehanded.",
+      "params": {
+        "ball": {
+          "value": "At least 16.0 in circumference, at least 9.0 oz, white cover and stitches, COR .470 or under, compression 375.0 lb or under",
+          "rule_ref": "USA Softball Rule 3 Sec 3C",
+          "source": "S23",
+          "confidence": "verbatim"
+        },
+        "gloves": {
+          "value": "Men play without gloves; women may wear gloves in many leagues (rule varies by league, e.g. Chicago Sport and Social: women permitted)",
+          "rule_ref": "league rule",
+          "source": "S24",
+          "confidence": "extracted"
+        },
+        "usas_run_ahead": {
+          "value": "12 after four innings, 10 after five",
+          "rule_ref": "USA Softball Rule 5 Sec 9A3",
+          "source": "S2",
+          "confidence": "verbatim"
+        },
+        "usas_arc": {
+          "value": "At least 6 ft, maximum 12 ft; 10 seconds to release",
+          "rule_ref": "USA Softball Rule 6D Sec 3D, 3H",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "usas_distances": {
+          "value": "Men: bases 60 ft, pitching 38 ft, fence 250-300; Women: 55/38/200-250",
+          "rule_ref": "USA Softball Rule 2 Sec 1",
+          "source": "S1",
+          "confidence": "extracted"
+        },
+        "no_bunting_note": {
+          "value": "No bunting in many Chicago leagues",
+          "rule_ref": "league rule",
+          "source": "S24",
+          "confidence": "extracted"
+        }
+      }
+    }
+  },
+  "local_override_examples": [
+    {
+      "league": "Carroll County Sports Complex (MD), men's/women's/church",
+      "base": "ISA Official Adult Slow Pitch Rule Book (2024/2026 editions)",
+      "overrides": [
+        "base burglar (courtesy runner) once per inning, declared before the game (men's)",
+        "no stealing (women's)",
+        "bats must carry an ISA, NSA, USA or USSSA 1.20 stamp and pass 220 psi on the complex compression tester",
+        "no senior or fast pitch bats"
+      ],
+      "source": "S17, S18"
+    },
+    {
+      "league": "Wentzville, St. Charles County, Brentwood, Sunset Hills (MO)",
+      "base": "USSSA Rule Book plus 'Omnibus Softball Association Rules' 2026",
+      "overrides": [
+        "closed-toe athletic shoes, no steel spikes",
+        "2026 pitch screen language",
+        "league umpire supply: at least one per game"
+      ],
+      "source": "S19"
+    },
+    {
+      "league": "Smithfield NC Fun & Fellowship",
+      "base": "USSSA",
+      "overrides": [
+        "roster submitted first night",
+        "unfinished games postponed and resumed unless winning team is up by 10+"
+      ],
+      "source": "S20"
+    },
+    {
+      "league": "New Hope (MN) men's slow pitch 2026",
+      "base": "USSSA (bats must be USSSA 1.20 BPF)",
+      "overrides": [
+        "7 innings or 65 minutes, whichever first",
+        "three-ball walk and two-strike strikeout",
+        "additional hitter allowed"
+      ],
+      "source": "S25"
+    },
+    {
+      "league": "Amherst (NY) men's slow pitch",
+      "base": "USSAA rules",
+      "overrides": [
+        "arc 6-12 ft (cited as ASA rule)",
+        "ASA bat list used",
+        "winners report score within 48 hours"
+      ],
+      "source": "S22"
+    },
+    {
+      "league": "UT Arlington and Fort Hays State intramurals",
+      "base": "USSSA",
+      "overrides": [
+        "bases 65 ft (UTA)",
+        "1-1 count with one courtesy foul (both)",
+        "arc of at least 3 ft (FHSU)"
+      ],
+      "source": "S21"
+    },
+    {
+      "league": "BERA Brookhaven (NY)",
+      "base": "league-specific bat list",
+      "overrides": [
+        "bats with the USSSA stamp not allowed; slo-pitch bats only"
+      ],
+      "source": "S26"
+    }
+  ],
+  "league_rule_profile_fields": [
+    {
+      "key": "base_governing_body",
+      "label": "Which rulebook does the league start from?",
+      "type": "enum",
+      "options": [
+        "USA Softball",
+        "USSSA",
+        "NSA",
+        "ISA",
+        "SSUSA",
+        "SoftballNation",
+        "WBSC",
+        "Softball Canada",
+        "Slo-Pitch National",
+        "NIRSA (college intramural)",
+        "league's own book",
+        "unknown"
+      ],
+      "why": "Sets which baseline rule set to inherit."
+    },
+    {
+      "key": "base_edition_year",
+      "label": "Which year's edition?",
+      "type": "int",
+      "why": "Rules change yearly (USA Softball 2026 changed courtesy runners and run-ahead for Women's Open)."
+    },
+    {
+      "key": "division_class",
+      "label": "Class/division (e.g. Men's C, Coed Rec, Church, Senior 55+)",
+      "type": "text",
+      "why": "Run rules, home run limits and defenders depend on class."
+    },
+    {
+      "key": "format",
+      "label": "Format",
+      "type": "enum",
+      "options": [
+        "men",
+        "women",
+        "coed 5/5",
+        "coed 6/4",
+        "coed 7/3",
+        "church",
+        "senior",
+        "16-inch",
+        "other"
+      ]
+    },
+    {
+      "key": "starting_count",
+      "label": "Starting count",
+      "type": "enum",
+      "options": [
+        "0-0",
+        "1-1",
+        "other"
+      ],
+      "why": "Biggest day-to-day difference: USSSA national book is 0-0; USA Softball, NSA, SSUSA, SPN use 1-1."
+    },
+    {
+      "key": "foul_on_two_strikes",
+      "label": "Foul with two strikes",
+      "type": "enum",
+      "options": [
+        "out",
+        "one courtesy foul",
+        "never out"
+      ]
+    },
+    {
+      "key": "arc_min_ft",
+      "label": "Minimum pitch arc (ft)",
+      "type": "int"
+    },
+    {
+      "key": "arc_max_ft",
+      "label": "Maximum pitch arc (ft)",
+      "type": "int"
+    },
+    {
+      "key": "base_distance_ft",
+      "label": "Base distance (ft)",
+      "type": "enum",
+      "options": [
+        60,
+        65,
+        70
+      ]
+    },
+    {
+      "key": "pitching_distance_ft",
+      "label": "Pitching distance (ft)",
+      "type": "enum",
+      "options": [
+        46,
+        50,
+        53
+      ]
+    },
+    {
+      "key": "ball_size_in",
+      "label": "Ball",
+      "type": "enum",
+      "options": [
+        "12 in",
+        "11 in",
+        "12 men / 11 women",
+        "16 in"
+      ]
+    },
+    {
+      "key": "bat_rule",
+      "label": "Allowed bats / stamps",
+      "type": "text",
+      "why": "e.g. USSSA 1.20 BPF; USA Softball mark; ISA; league compression test."
+    },
+    {
+      "key": "defenders",
+      "label": "Players on defense",
+      "type": "enum",
+      "options": [
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "key": "minimum_to_start",
+      "label": "Minimum players to start/forfeit",
+      "type": "int"
+    },
+    {
+      "key": "extra_hitter",
+      "label": "Extra/additional hitter allowed",
+      "type": "enum",
+      "options": [
+        "none",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "key": "game_length",
+      "label": "Innings and time limit",
+      "type": "text",
+      "why": "e.g. 7 innings or 65 minutes; no new inning after X."
+    },
+    {
+      "key": "run_rule",
+      "label": "Run rule / mercy",
+      "type": "text",
+      "why": "e.g. 20 after 3, 15 after 4, 10 after 5."
+    },
+    {
+      "key": "inning_run_cap",
+      "label": "Per-inning run cap and open inning",
+      "type": "text"
+    },
+    {
+      "key": "home_run_limit",
+      "label": "Home run limit and what happens beyond it",
+      "type": "text",
+      "why": "Out vs dead ball vs inning-ending out; 'one-up' rule."
+    },
+    {
+      "key": "courtesy_runner",
+      "label": "Courtesy runner / base burglar",
+      "type": "text"
+    },
+    {
+      "key": "stealing",
+      "label": "Stealing allowed",
+      "type": "enum",
+      "options": [
+        "no",
+        "yes",
+        "leave when pitch crosses plate"
+      ]
+    },
+    {
+      "key": "commitment_line",
+      "label": "Commitment line",
+      "type": "text"
+    },
+    {
+      "key": "walk_rule",
+      "label": "Walk rule (3 or 4 balls) and intentional walk",
+      "type": "text"
+    },
+    {
+      "key": "tie_breaker",
+      "label": "Tie-breaker / extra innings",
+      "type": "text"
+    },
+    {
+      "key": "forfeit_grace_minutes",
+      "label": "Forfeit grace period (minutes)",
+      "type": "int"
+    },
+    {
+      "key": "coed_rules",
+      "label": "Coed composition, batting order, ball per sex",
+      "type": "text"
+    },
+    {
+      "key": "league_document_url",
+      "label": "Link or file of the league's own rules",
+      "type": "url",
+      "why": "The league's own text always wins over the base book."
+    }
+  ],
+  "known_conflicts_between_bodies": [
+    {
+      "topic": "starting count",
+      "detail": "USSSA national book: 0-0 (out on 2 strikes, walk on 3 balls). USA Softball, NSA 2026, SSUSA, Slo-Pitch National: 1-1. ISA: 1-1 with NO extra foul (a foul with the starting strike is out).",
+      "sources": [
+        "S4",
+        "S2",
+        "S7",
+        "S10",
+        "S13",
+        "S27",
+        "S28"
+      ]
+    },
+    {
+      "topic": "pitch arc",
+      "detail": "USA Softball 6-10 ft (Senior 12); NSA 6-10; SoftballNation 6-10; SSUSA, WBSC, Slo-Pitch National 6-12; USSSA 3-10. Older ASA books used 6-12, and some leagues still apply that. NSA 2026 and ISA confirmed 6-10 ft (ISA senior 12).",
+      "sources": [
+        "S2",
+        "S7",
+        "S16",
+        "S10",
+        "S12",
+        "S13",
+        "S4",
+        "S22",
+        "S27",
+        "S28"
+      ]
+    },
+    {
+      "topic": "bat weight",
+      "detail": "USSSA max 31 oz; USA Softball, NSA, SSUSA, SPN, SoftballNation max 38 oz. All max 34 in.",
+      "sources": [
+        "S4",
+        "S5",
+        "S2",
+        "S7",
+        "S10"
+      ]
+    },
+    {
+      "topic": "pitching distance",
+      "detail": "USA Softball, USSSA, SSUSA, ISA 50 ft (ISA table 50-60 ft, box 50-56). NSA 2026 confirmed 53 ft measured from the rear tip of home plate to the front edge of the plate; SoftballNation 2025 prints 53 ft too.",
+      "sources": [
+        "S1",
+        "S4",
+        "S10",
+        "S7",
+        "S16",
+        "S27",
+        "S28"
+      ]
+    },
+    {
+      "topic": "commitment line",
+      "detail": "SSUSA 30 ft up third-base line; USA Softball Senior 20 ft from a second home plate; Slo-Pitch National 20 ft from home plate corner; Softball Alberta senior: no commitment line; most rec leagues: none.",
+      "sources": [
+        "S10",
+        "S2",
+        "S13",
+        "S14"
+      ]
+    },
+    {
+      "topic": "run rule",
+      "detail": "USA Softball default 20/3, 15/4, 10/5; NSA 15/3, 12/4, 10/5; USSSA by class (25/20/15 for Men's A-C list, 20/15/10 lower classes); WBSC 20/4, 15/5; SSUSA 20/4, 15/5-6.; NSA 2026 15/12/10 (Men's A and B 20/20/12); ISA by division: Open/Elite 20/15/12, D/E/Rec/Women/Coed 15/12/10.",
+      "sources": [
+        "S2",
+        "S7",
+        "S4",
+        "S12",
+        "S10",
+        "S27",
+        "S28"
+      ]
+    },
+    {
+      "topic": "stealing / leaving the base",
+      "detail": "USA Softball: not allowed in slow pitch unless a 'with stealing' division. USSSA and NSA: runner may leave once the pitch reaches the plate. ISA: allowed after the pitch hits the ground, plate or crosses the front plane (not after a hit batter or swing and miss).",
+      "sources": [
+        "S1",
+        "S4",
+        "S27",
+        "S28"
+      ]
+    }
+  ],
+  "research_gaps": [
+    "NSA 2026 and ISA books were read in full text from copies David downloaded (2026-12-21); the ISA public URL is not recorded. Ball COR/compression for ISA adult play and NSA ball specs not yet extracted.",
+    "Softball Canada's Official Slo-Pitch rules are behind a paid online subscription and were not read.",
+    "WBSC slow pitch appendices (field, bat and ball specs) not read.",
+    "USSSA rulebook: the final ~6k characters and parts of Rule 8 not read; no commitment-line text found.",
+    "SSUSA 2026: text beyond 200k of 224k characters not read.",
+    "Other regional bodies and state associations (e.g. USA Softball state/metro rules, NIRSA, Church leagues) not systematically covered yet.",
+    "USA Softball 2026 PDF read in chunks via a summarizer; values marked 'verbatim' were re-read from the participant manual."
+  ]
+}

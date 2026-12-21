@@ -1151,9 +1151,10 @@ export function SetupChecklist({ refresh = 0 }: { refresh?: number }) {
       safe(api.getTeamLimit()),
       safe(api.getSchedule()),
       safe(api.getRules()),
+      safe(api.getRuleSet()),
       safe(api.getLanding()),
       fetchLeaguePublic(slug),
-    ]).then(([address, limit, games, rules, landing, league]) => {
+    ]).then(([address, limit, games, rules, ruleSet, landing, league]) => {
       if (cancelled) return;
       const teamCount = limit?.count ?? 0;
       const teamsDone = limit?.limit != null ? teamCount >= limit.limit && teamCount > 0 : teamCount >= 2;
@@ -1188,9 +1189,9 @@ export function SetupChecklist({ refresh = 0 }: { refresh?: number }) {
         },
         {
           id: 'rules',
-          label: 'Write your league rules',
-          hint: 'Edit them from the Rules page.',
-          done: Boolean(rules?.rules) && !rules!.rules.includes(STARTER_RULES_MARKER),
+          label: 'Choose your league rules',
+          hint: 'Pick a rule set (USA Softball, USSSA, NSA, ISA and more) and edit it on the Rules page.',
+          done: Boolean(ruleSet?.ruleSet) || (Boolean(rules?.rules) && !rules!.rules.includes(STARTER_RULES_MARKER)),
         },
         {
           id: 'welcome',

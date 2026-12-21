@@ -408,7 +408,7 @@ describe('SetupChecklist', () => {
       'Set how many teams you will have',
       'Sign up your teams and managers',
       'Build your schedule',
-      'Write your league rules',
+      'Choose your league rules',
       'Write your welcome message',
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
@@ -434,6 +434,22 @@ describe('SetupChecklist', () => {
     expect(screen.getByRole('button', { name: 'Build your schedule' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign up your teams and managers' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add your field address' })).toBeNull();
+  });
+
+  it('ticks the rules step once a rule set is chosen, even with the starter rules text', async () => {
+    mockApi(admin, (c) => {
+      if (c.url.endsWith('/api/field-address')) return { body: { fieldAddress: null } };
+      if (c.url.endsWith('/api/team-limit')) return { body: { limit: null, count: 0 } };
+      if (c.url.endsWith('/api/schedule')) return { body: [] };
+      if (c.url.endsWith('/api/rules')) return { body: { rules: STARTER_RULES } };
+      if (c.url.endsWith('/api/rule-set')) return { body: { ruleSet: { baseId: 'usssa', baseName: 'USSSA', fields: {}, documentUrl: null, updatedAt: '2026-12-21T00:00:00Z' }, fields: [] } };
+      if (c.url.endsWith('/api/landing')) return { body: { headline: 'H', body: STARTER_WELCOME } };
+      if (c.url === '/api/leagues/oakdale') return { body: { slug: 'oakdale', name: 'Oakdale', logoUrl: null } };
+      return undefined;
+    });
+    wrap(<SetupChecklist />);
+    expect(await screen.findByText('1 of 6 required steps done.')).toBeInTheDocument();
+    expect(screen.getByText('Choose your league rules')).toBeInTheDocument();
   });
 
   it('collapses to a short note once every required step is done', async () => {
