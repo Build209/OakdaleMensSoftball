@@ -234,7 +234,7 @@ export function createPlatformApp(registry: LeagueRegistry, options: PlatformOpt
       short_name: info.name.length > 12 ? `${info.name.slice(0, 11).trim()}…` : info.name,
       description: `Standings, schedule and rosters for ${info.name}.`,
       theme_color: '#1d3557',
-      background_color: '#1d3557',
+      background_color: '#0E0E0E',
       display: 'standalone',
       orientation: 'portrait',
       start_url: base,

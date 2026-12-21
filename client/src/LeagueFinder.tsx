@@ -137,7 +137,7 @@ export default function LeagueFinder() {
         <AuthModal onClose={() => setAuthOpen(false)} initialMode="login" loginOnly leagueName="Oakdale Mens Softball League" />
       )}
       <main className="league-finder">
-        <img className="league-finder-logo" src="/app-icon.svg" alt="" width="56" height="56" />
+        <img className="league-finder-logo" src="/logo-mark.svg" alt="Hometown League" width="132" height="132" />
 
         {editing ? (
           <form className="league-finder-welcome-edit" onSubmit={saveWelcome}>

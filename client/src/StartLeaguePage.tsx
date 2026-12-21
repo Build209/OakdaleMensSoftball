@@ -59,6 +59,7 @@ export default function StartLeaguePage() {
         <p>
           <a href="/?find=1">← All leagues</a>
         </p>
+        <img className="start-league-logo" src="/logo-mark.svg" alt="Hometown League" width="110" height="110" />
         <h1>Run your league on one app</h1>
         <p className="start-league-lead">
           Everything your league needs, in the pocket of every player. Players and managers always join free. A league

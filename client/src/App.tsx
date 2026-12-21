@@ -298,7 +298,7 @@ function MaintenancePage({ leagueName, onSignIn }: { leagueName: string; onSignI
   return (
     <div className="app-shell">
       <main className="maintenance-page">
-        <img className="app-logo" src="/app-icon.svg" alt="" width="56" height="56" />
+        <img className="app-logo" src="/logo-mark.svg" alt="Hometown League" width="112" height="112" />
         <p className="landing-league">{leagueName}</p>
         <h1>Down for maintenance</h1>
         <p>

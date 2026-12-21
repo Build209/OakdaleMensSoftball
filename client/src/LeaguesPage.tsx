@@ -98,6 +98,7 @@ export default function LeaguesPage() {
 
   return (
     <main className="leagues-page">
+      <img className="leagues-page-logo" src="/logo-mark.svg" alt="Hometown League" width="96" height="96" />
       <h1>Softball leagues</h1>
 
       <section aria-labelledby="find-league">

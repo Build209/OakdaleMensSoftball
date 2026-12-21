@@ -2,6 +2,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { minimal2023Preset } from '@vite-pwa/assets-generator/config';
+
+// Home-screen icons are the Hometown League logo on black, so the padded (maskable and Apple) versions get a black background.
+const LOGO_BLACK = '#0E0E0E';
 
 export default defineConfig({
   plugins: [
@@ -9,7 +13,19 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       pwaAssets: {
-        preset: 'minimal-2023',
+        preset: {
+          ...minimal2023Preset,
+          maskable: {
+            ...minimal2023Preset.maskable,
+            padding: 0.15,
+            resizeOptions: { background: LOGO_BLACK, fit: 'contain' },
+          },
+          apple: {
+            ...minimal2023Preset.apple,
+            padding: 0.1,
+            resizeOptions: { background: LOGO_BLACK, fit: 'contain' },
+          },
+        },
         image: 'public/app-icon.svg',
         injectThemeColor: true,
       },
@@ -18,7 +34,7 @@ export default defineConfig({
         short_name: 'Oakdale MSB',
         description: 'Standings, schedule, and team rosters for the Oakdale Men\'s Softball League.',
         theme_color: '#1d3557',
-        background_color: '#1d3557',
+        background_color: '#0E0E0E',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

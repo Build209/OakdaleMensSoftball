@@ -3962,3 +3962,9 @@ body {
   font-weight: 700;
   cursor: pointer;
 }
+
+.start-league-logo,
+.leagues-page-logo {
+  display: block;
+  margin: 0 auto 0.5rem;
+}
