@@ -17,7 +17,7 @@ A `custom_blank` entry exists for leagues with their own book.
 - The league's own document and edits always win over the catalog.
 - **Do not carry Oakdale / Kerr Park specifics into any other league.** They belong only to David's own league's copy.
 - Each value traces to a source and a confidence level in `softball-rules-kb.json` (`verbatim`, `extracted`, `partial`). Show "verify" cues for `partial`.
-- Catalog gaps: NSA 2026 book, ISA book, Softball Canada rules (paywalled), WBSC appendices. Say so rather than fill in.
+- Catalog gaps: Softball Canada rules (paywalled), WBSC appendices, ISA ball COR/compression, regional and city books. Say so rather than fill in.
 
 ## As built (branch `feature/league-rules-catalog`, pushed 2026-12-21, not merged or deployed)
 The app uses one database per league, so no league id column is needed.
