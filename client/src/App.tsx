@@ -791,7 +791,7 @@ function HomeWeekGames({ onOpenGame }: { onOpenGame: (id: string) => void }) {
       {weekGames.length > 0 && (
         <ul className="home-week-list">
           {weekGames.map((game) => {
-            const live = game.scoring?.phase === 'live';
+            const live = game.scoring?.phase === 'live' && !isFinalGame(game);
             const canStart = Boolean(game.scoring?.canStart);
             const canScore = Boolean(game.scoring?.canScore);
             return (
@@ -1631,6 +1631,10 @@ function gameBox(game: Game): GameBoxScore {
   };
 }
 
+function isFinalGame(game: Game): boolean {
+  return Boolean(game.scoring?.final);
+}
+
 function scoringPhaseLabel(phase: ScoringPhase | undefined): string {
   if (phase === 'live') return 'LIVE';
   if (phase === 'grace') return 'OPEN';
@@ -1689,6 +1693,9 @@ function GameScoreLabel({ game }: { game: Game }) {
   const phase = game.scoring?.phase;
   const hasRuns = game.played || box.homeRuns > 0 || box.awayRuns > 0 || Boolean(game.scoring?.liveStartedAt);
   const score = `${box.awayRuns}–${box.homeRuns}`;
+  if (isFinalGame(game)) {
+    return <span className="game-score">{`FINAL ${score}`}</span>;
+  }
   if (phase === 'live') {
     return <span className="game-score live">{hasRuns ? `LIVE ${score}` : 'LIVE'}</span>;
   }
@@ -1860,7 +1867,7 @@ function GameRow({ game, onOpen }: { game: Game; onOpen: (id: string) => void })
   const [message, setMessage] = useState<string | null>(null);
   const shown = detail ?? game;
   const shouldPoll = expanded;
-  const live = game.scoring?.phase === 'live';
+  const live = game.scoring?.phase === 'live' && !isFinalGame(game);
 
   useEffect(() => {
     if (!expanded) return;
@@ -2142,6 +2149,10 @@ function LiveScoreboard({
   const phase = scoring?.phase ?? 'upcoming';
   const canStart = Boolean(scoring?.canStart);
   const canScore = Boolean(scoring?.canScore);
+  const final = isFinalGame(game);
+  const canReopen = Boolean(scoring?.canReopen);
+  const [style, setStyle] = useScoringStyle();
+  const detailed = style === 'detailed';
   const remaining =
     phase === 'live'
       ? remainingLabel(scoring?.liveEndsAt)
@@ -2222,7 +2233,7 @@ function LiveScoreboard({
         <TeamMark name={game.awayTeamName} teamId={game.awayTeamId} photoUrl={photos[game.awayTeamId]} />
         <span className="mlb-runs">{box.awayRuns}</span>
         <div className="mlb-status" title={hint || undefined}>
-          <span className={`mlb-phase phase-${phase}`}>{scoringPhaseLabel(phase)}</span>
+          <span className={`mlb-phase phase-${final ? 'locked' : phase}`}>{final ? 'FINAL' : scoringPhaseLabel(phase)}</span>
         </div>
         <span className="mlb-runs">{box.homeRuns}</span>
         <TeamMark name={game.homeTeamName} teamId={game.homeTeamId} photoUrl={photos[game.homeTeamId]} />
@@ -2233,10 +2244,11 @@ function LiveScoreboard({
         awayName={game.awayTeamName}
         homeName={game.homeTeamName}
         box={box}
-        canScore={canScore}
+        canScore={canScore && detailed}
         busy={busy}
         onRun={(action) => run(action)}
       />
+      {(detailed || !canScore) && (
       <div className="inning-outs">
         <div className="inning-outs-copy">
           <span className="mlb-outs-label">Outs</span>
@@ -2268,6 +2280,7 @@ function LiveScoreboard({
             </div>
           )}
         </div>
+        {(detailed || !canScore) && (
         <div className="batter-up">
           <p
             className="batter-slot"
@@ -2290,12 +2303,34 @@ function LiveScoreboard({
             {box.currentHalf === 'bottom' ? 'Bot' : 'Top'} {box.currentInning} · {battingTeamName(game, box)}
           </span>
         </div>
+        )}
       </div>
+      )}
       {canScore && (
+        <div className="scoring-style" role="group" aria-label="Scoring style">
+          <button type="button" className={!detailed ? 'is-on' : ''} aria-pressed={!detailed} onClick={() => setStyle('simple')}>
+            Simple
+          </button>
+          <button type="button" className={detailed ? 'is-on' : ''} aria-pressed={detailed} onClick={() => setStyle('detailed')}>
+            Detailed
+          </button>
+        </div>
+      )}
+      {canScore && !detailed && <SimpleScorePad game={game} box={box} busy={busy} onRun={(action) => run(action)} />}
+      {canScore && detailed && (
         <PlayLogPad
           game={game}
           busy={busy}
           onRun={(action) => run(action)}
+        />
+      )}
+      {(canScore || canReopen) && Boolean(scoring?.liveStartedAt) && (
+        <FinalControls
+          game={game}
+          final={final}
+          canReopen={canReopen}
+          busy={busy}
+          onRun={(action, ok) => run(action, ok)}
         />
       )}
       {!canScore && (game.plays?.length ?? 0) > 0 && <PlayByPlayList plays={game.plays ?? []} expandable />}
@@ -2322,6 +2357,159 @@ function LiveScoreboard({
   );
 
   return dugout ? createPortal(board, document.body) : board;
+}
+
+const SCORING_STYLE_KEY = 'scoring-style';
+
+function useScoringStyle(): ['simple' | 'detailed', (value: 'simple' | 'detailed') => void] {
+  const [style, setStyleState] = useState<'simple' | 'detailed'>(() => {
+    try {
+      return window.localStorage.getItem(SCORING_STYLE_KEY) === 'detailed' ? 'detailed' : 'simple';
+    } catch {
+      return 'simple';
+    }
+  });
+  const setStyle = (value: 'simple' | 'detailed') => {
+    setStyleState(value);
+    try {
+      window.localStorage.setItem(SCORING_STYLE_KEY, value);
+    } catch {
+      /* the choice just will not be remembered */
+    }
+  };
+  return [style, setStyle];
+}
+
+/** Big thumb buttons: runs for each team in the current inning, and outs. No lineup needed. */
+function SimpleScorePad({
+  game,
+  box,
+  busy,
+  onRun,
+}: {
+  game: Game;
+  box: GameBoxScore;
+  busy: boolean;
+  onRun: (action: () => Promise<Game>) => void;
+}) {
+  const sides: Array<{ side: ScoreSide; name: string; runs: number }> = [
+    { side: 'away', name: game.awayTeamName, runs: box.awayRuns },
+    { side: 'home', name: game.homeTeamName, runs: box.homeRuns },
+  ];
+  return (
+    <div className="simple-pad" aria-label="Simple scoring">
+      <p className="simple-pad-inning">
+        {box.currentHalf === 'bottom' ? 'Bottom' : 'Top'} {box.currentInning}
+      </p>
+      <div className="simple-pad-teams">
+        {sides.map(({ side, name, runs }) => (
+          <div key={side} className="simple-pad-team">
+            <p className="simple-pad-name">{name}</p>
+            <p className="simple-pad-runs" aria-label={`${name} runs`}>
+              {runs}
+            </p>
+            <button
+              type="button"
+              className="simple-btn simple-plus"
+              disabled={busy}
+              aria-label={`Add a run for ${name}`}
+              onClick={() => onRun(() => api.bumpInningRun(game.id, side, box.currentInning ?? 1, 1))}
+            >
+              + Run
+            </button>
+            <button
+              type="button"
+              className="simple-btn simple-minus"
+              disabled={busy || runs === 0}
+              aria-label={`Take a run off ${name}`}
+              onClick={() => onRun(() => api.bumpInningRun(game.id, side, box.currentInning ?? 1, -1))}
+            >
+              − Run
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="simple-pad-outs">
+        <span className="mlb-outs-label">Outs</span>
+        <span className="inning-outs-dots" aria-label={`${box.currentOuts} outs`}>
+          {[0, 1, 2].map((i) => (
+            <span key={i} className={`out-dot ${i < box.currentOuts ? 'on' : ''}`} />
+          ))}
+        </span>
+        <button
+          type="button"
+          className="simple-btn simple-out"
+          disabled={busy}
+          aria-label="Add an out"
+          onClick={() => onRun(() => api.bumpCurrentOuts(game.id, 1))}
+        >
+          + Out
+        </button>
+        <button
+          type="button"
+          className="simple-btn simple-minus"
+          disabled={busy || (box.currentOuts === 0 && box.currentInning === 1 && box.currentHalf === 'top')}
+          aria-label="Take an out back"
+          onClick={() => onRun(() => api.bumpCurrentOuts(game.id, -1))}
+        >
+          − Out
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FinalControls({
+  game,
+  final,
+  canReopen,
+  busy,
+  onRun,
+}: {
+  game: Game;
+  final: boolean;
+  canReopen: boolean;
+  busy: boolean;
+  onRun: (action: () => Promise<Game>, ok?: string) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  if (final) {
+    return canReopen ? (
+      <div className="final-controls">
+        <p className="final-note">This game is final. Reopen it to fix the score.</p>
+        <button type="button" className="simple-btn simple-minus" disabled={busy} onClick={() => onRun(() => api.reopenGame(game.id), 'Game reopened.')}>
+          Reopen game
+        </button>
+      </div>
+    ) : null;
+  }
+  return (
+    <div className="final-controls">
+      {confirming ? (
+        <>
+          <p className="final-note">Call it final? Both teams get an alert with the score.</p>
+          <button
+            type="button"
+            className="simple-btn simple-final"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(false);
+              onRun(() => api.finalizeGame(game.id), 'Game is final.');
+            }}
+          >
+            Yes, final
+          </button>
+          <button type="button" className="simple-btn simple-minus" onClick={() => setConfirming(false)}>
+            Keep playing
+          </button>
+        </>
+      ) : (
+        <button type="button" className="simple-btn simple-final" disabled={busy} onClick={() => setConfirming(true)}>
+          Final
+        </button>
+      )}
+    </div>
+  );
 }
 
 function battingTeamName(game: Game, box: GameBoxScore): string {

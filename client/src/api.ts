@@ -96,8 +96,11 @@ export interface GameScoring {
   liveEndsAt: string | null;
   closesAt: string | null;
   liveStartedAt: string | null;
+  final?: boolean;
+  finalizedAt?: string | null;
   canStart: boolean;
   canScore: boolean;
+  canReopen?: boolean;
 }
 
 export interface Game {
@@ -524,6 +527,10 @@ export const api = {
   getGame: (gameId: string) => request<Game>(`/api/games/${gameId}`),
   startLiveGame: (gameId: string) =>
     request<Game>(`/api/games/${gameId}/scorelog/start`, { method: 'POST' }),
+  finalizeGame: (gameId: string) =>
+    request<Game>(`/api/games/${gameId}/scorelog/final`, { method: 'POST' }),
+  reopenGame: (gameId: string) =>
+    request<Game>(`/api/games/${gameId}/scorelog/reopen`, { method: 'POST' }),
   bumpScoreStat: (gameId: string, side: ScoreSide, stat: ScoreStat, delta: number) =>
     request<Game>(`/api/games/${gameId}/scorelog/stat`, {
       method: 'POST',

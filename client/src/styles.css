@@ -4088,3 +4088,115 @@ body {
   font-size: 1rem;
   line-height: 1.3;
 }
+
+/* ---- Live scoring: simple pad, final controls, dugout comfort ---- */
+.scoring-style {
+  display: inline-flex;
+  margin: 0.75rem 0 0.25rem;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.scoring-style button {
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.scoring-style button.is-on {
+  background: #f1c40f;
+  color: #111;
+}
+.simple-pad {
+  margin-top: 0.5rem;
+}
+.simple-pad-inning {
+  text-align: center;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0.5rem 0;
+}
+.simple-pad-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.simple-pad-team {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: stretch;
+  text-align: center;
+}
+.simple-pad-name {
+  margin: 0;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.simple-pad-runs {
+  margin: 0;
+  font-size: 3.5rem;
+  line-height: 1;
+  font-weight: 800;
+}
+.simple-btn {
+  min-height: 64px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  font-size: 1.25rem;
+  font-weight: 800;
+  padding: 0 1rem;
+}
+.simple-plus {
+  background: #1e9e55;
+  color: #fff;
+}
+.simple-minus {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+  min-height: 52px;
+  font-size: 1.05rem;
+}
+.simple-out {
+  background: #f1c40f;
+  color: #111;
+}
+.simple-final {
+  background: #c0392b;
+  color: #fff;
+}
+.simple-btn:disabled {
+  opacity: 0.45;
+}
+.simple-pad-outs {
+  display: grid;
+  grid-template-columns: auto auto 1fr 1fr;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+.final-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+.final-controls .final-note {
+  flex: 1 1 100%;
+  margin: 0;
+  font-weight: 600;
+}
+.final-controls .simple-btn {
+  flex: 1 1 8rem;
+}
+.is-dugout .simple-pad-runs {
+  font-size: 5rem;
+}

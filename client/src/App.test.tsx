@@ -183,6 +183,7 @@ function jsonOk(data: unknown) {
 }
 
 beforeEach(() => {
+  window.localStorage.setItem('scoring-style', 'detailed');
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -2095,5 +2096,102 @@ describe('App', () => {
     });
     const respond = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/join-requests/jr9/respond'));
     expect(JSON.parse(String((respond![1] as RequestInit).body))).toEqual({ accept: true });
+  });
+
+  describe('live scoring: simple pad and final', () => {
+    const managerUser = {
+      id: 'u-mgr',
+      email: 'manager@oakdale.local',
+      name: 'David',
+      role: 'manager' as const,
+      teamId: 'tigers',
+      createdAt: '2026-04-01T00:00:00.000Z',
+    };
+    function liveWith(extra: Record<string, unknown>) {
+      return {
+        ...scheduleGames[0],
+        scoring: {
+          ...scheduleGames[0].scoring!,
+          phase: 'live' as const,
+          open: true,
+          liveStartedAt: '2026-09-26T19:00:00.000Z',
+          canStart: false,
+          canScore: true,
+          ...extra,
+        },
+      };
+    }
+    function stubGame(initial: ReturnType<typeof liveWith>, finalGame: ReturnType<typeof liveWith>) {
+      let current = initial;
+      const calls: string[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url.includes('/api/auth/me')) return jsonOk({ user: managerUser });
+          if (url.includes('/api/theme')) return jsonOk(theme);
+          if (url.includes('/api/landing')) return jsonOk(landing);
+          if (url.includes('/api/standings')) return jsonOk(standings);
+          if (init?.method === 'POST' && url.includes('/scorelog/')) {
+            calls.push(url.split('/scorelog/')[1]);
+            if (url.endsWith('/scorelog/final')) current = finalGame;
+            if (url.endsWith('/scorelog/reopen')) current = initial;
+            return jsonOk(current);
+          }
+          if (url.includes('/api/games/') && !url.includes('/lineups')) return jsonOk(current);
+          if (url.includes('/api/schedule')) return jsonOk([current]);
+          if (url.includes('/api/teams')) return jsonOk(teams);
+          return jsonOk([]);
+        }),
+      );
+      return calls;
+    }
+
+    it('starts on the simple pad with big run buttons, and can switch to detailed', async () => {
+      window.localStorage.removeItem('scoring-style');
+      window.history.replaceState({}, '', '/games/g1');
+      const calls = stubGame(liveWith({}), liveWith({ final: true, canScore: false, canReopen: true }));
+      renderApp();
+      const addRun = await screen.findByRole('button', { name: 'Add a run for Oakdale Tigers' });
+      expect(screen.queryByRole('button', { name: 'Record Single' })).not.toBeInTheDocument();
+      fireEvent.click(addRun);
+      await waitFor(() => expect(calls).toContain('inning'));
+      fireEvent.click(screen.getByRole('button', { name: 'Detailed' }));
+      expect(await screen.findByRole('button', { name: 'Record Single' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add a run for Oakdale Tigers' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Simple' }));
+      expect(await screen.findByRole('button', { name: 'Add a run for Oakdale Tigers' })).toBeInTheDocument();
+    });
+
+    it('asks before calling a game final, then shows FINAL and a Reopen button', async () => {
+      window.localStorage.removeItem('scoring-style');
+      window.history.replaceState({}, '', '/games/g1');
+      const calls = stubGame(liveWith({}), liveWith({ final: true, canScore: false, canReopen: true }));
+      renderApp();
+      fireEvent.click(await screen.findByRole('button', { name: 'Final' }));
+      expect(calls).not.toContain('final');
+      expect(screen.getByText(/Call it final\?/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep playing' }));
+      expect(screen.queryByText(/Call it final\?/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Final' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, final' }));
+      await waitFor(() => expect(calls).toContain('final'));
+      expect(await screen.findByText('FINAL')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add a run for Oakdale Tigers' })).not.toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Reopen game' }));
+      await waitFor(() => expect(calls).toContain('reopen'));
+      expect(await screen.findByRole('button', { name: 'Add a run for Oakdale Tigers' })).toBeInTheDocument();
+    });
+
+    it('shows spectators FINAL without any scoring buttons', async () => {
+      window.history.replaceState({}, '', '/games/g1');
+      stubGame(
+        liveWith({ final: true, canScore: false, canReopen: false }),
+        liveWith({ final: true, canScore: false, canReopen: false }),
+      );
+      renderApp();
+      expect(await screen.findByText('FINAL')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Final' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reopen game' })).not.toBeInTheDocument();
+    });
   });
 });

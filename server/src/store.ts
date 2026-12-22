@@ -421,6 +421,7 @@ type GameLogRow = {
   awayBatterIndex?: number | null;
   homeBatterIndex?: number | null;
   liveStartedAt: string | null;
+  finalizedAt?: string | null;
   updatedAt: string;
   updatedByUserId: string | null;
 };
@@ -443,6 +444,7 @@ export interface GameLog {
   awayBatterIndex: number;
   homeBatterIndex: number;
   liveStartedAt: string | null;
+  finalizedAt: string | null;
   updatedAt: string;
   updatedByUserId: string | null;
 }
@@ -639,6 +641,7 @@ function gameLogFromRow(row: GameLogRow): GameLog {
     awayBatterIndex: Math.max(0, Number(row.awayBatterIndex) || 0),
     homeBatterIndex: Math.max(0, Number(row.homeBatterIndex) || 0),
     liveStartedAt: row.liveStartedAt,
+    finalizedAt: row.finalizedAt ?? null,
     updatedAt: row.updatedAt,
     updatedByUserId: row.updatedByUserId,
   };
@@ -1729,6 +1732,39 @@ export class LeagueStore {
     return this.getGameLog(gameId)!;
   }
 
+  /** True once a scorer has called the game final. Returns false when it was already final. */
+  finalizeGame(gameId: string, userId: string, now = new Date()): boolean {
+    if (!this.getGame(gameId)) {
+      throw new Error(`Unknown game: ${gameId}`);
+    }
+    let changed = false;
+    const tx = this.db.transaction(() => {
+      this.ensureGameLog(gameId);
+      if (this.getGameLog(gameId)?.finalizedAt) return;
+      const iso = now.toISOString();
+      this.db
+        .prepare('UPDATE game_logs SET finalizedAt = ?, updatedAt = ?, updatedByUserId = ? WHERE gameId = ?')
+        .run(iso, iso, userId, gameId);
+      changed = true;
+    });
+    tx();
+    return changed;
+  }
+
+  /** Takes a game back out of final so the score can be fixed. */
+  reopenGame(gameId: string, userId: string, now = new Date()): boolean {
+    if (!this.getGame(gameId)) {
+      throw new Error(`Unknown game: ${gameId}`);
+    }
+    const log = this.getGameLog(gameId);
+    if (!log?.finalizedAt) return false;
+    const iso = now.toISOString();
+    this.db
+      .prepare('UPDATE game_logs SET finalizedAt = NULL, updatedAt = ?, updatedByUserId = ? WHERE gameId = ?')
+      .run(iso, userId, gameId);
+    return true;
+  }
+
   bumpScoreStat(gameId: string, side: ScoreSide, stat: ScoreStat, delta: number, userId: string): Game {
     const game = this.getGame(gameId);
     if (!game) {
@@ -2259,6 +2295,7 @@ export class LeagueStore {
       ['homeBatterIndex', 'INTEGER NOT NULL DEFAULT 0'],
       ['homeBeers', 'INTEGER NOT NULL DEFAULT 0'],
       ['awayBeers', 'INTEGER NOT NULL DEFAULT 0'],
+      ['finalizedAt', 'TEXT'],
     ];
     for (const [name, spec] of extras) {
       if (!cols.has(name)) {

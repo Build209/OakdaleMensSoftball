@@ -778,6 +778,57 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
     }
   }
 
+  // Game alerts go to the players and managers of both teams and the commissioner, except the person
+  // who started or finished the game and anyone who turned alerts off.
+  async function deliverGamePush(game: Game, actorId: string, title: string, body: string, tag: string): Promise<void> {
+    const push = options.pushService;
+    if (!push) return;
+    try {
+      const recipients = store
+        .listUsers()
+        .filter((u) => u.id !== actorId)
+        .filter((u) => u.role === 'admin' || u.teamId === game.homeTeamId || u.teamId === game.awayTeamId)
+        .filter((u) => !store.isNoticeMuted(u.id))
+        .map((u) => u.id);
+      const payload = {
+        title,
+        body: shortenForAlert(body),
+        url: `${options.basePath ?? ''}/games/${game.id}`,
+        tag,
+      };
+      for (const sub of store.listPushSubscriptionsFor(recipients)) {
+        const result = await push.send(sub, payload);
+        if (result === 'gone') store.forgetPushEndpoint(sub.endpoint);
+      }
+    } catch (err) {
+      console.error('[oakdale-softball] game alert failed:', (err as Error).message);
+    }
+  }
+
+  function teamNameOf(id: string): string {
+    return store.getTeam(id)?.name ?? id;
+  }
+
+  function announceGameStarted(game: Game, actorId: string): void {
+    void deliverGamePush(
+      game,
+      actorId,
+      'Game started',
+      `${teamNameOf(game.awayTeamId)} at ${teamNameOf(game.homeTeamId)} is underway.`,
+      `game-start-${game.id}`,
+    );
+  }
+
+  function announceGameFinal(gameId: string, actorId: string): void {
+    const game = store.getGame(gameId);
+    if (!game) return;
+    const away = teamNameOf(game.awayTeamId);
+    const home = teamNameOf(game.homeTeamId);
+    const awayRuns = game.awayScore ?? 0;
+    const homeRuns = game.homeScore ?? 0;
+    void deliverGamePush(game, actorId, 'Final', `${away} ${awayRuns}, ${home} ${homeRuns}`, `game-final-${game.id}`);
+  }
+
   // `subscribed` says whether the device named in ?endpoint= is already set up for this person.
   api.get('/push/config', requireAuth, (req: Request, res: Response) => {
     const endpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint : '';
@@ -1072,6 +1123,7 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       }
       const { homeScore, awayScore } = req.body ?? {};
       const updated = store.recordResult(req.params.id, Number(homeScore), Number(awayScore), req.user!.id);
+      if (store.finalizeGame(req.params.id, req.user!.id)) announceGameFinal(req.params.id, req.user!.id);
       res.json(decorateGame(store, updated, req.user));
       queuePlayerStatsSheetSync(store);
     } catch (err) {
@@ -1096,7 +1148,9 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         });
         return;
       }
+      const alreadyStarted = Boolean(store.getGameLog(game.id)?.liveStartedAt);
       store.startLiveGame(game.id, req.user!.id);
+      if (!alreadyStarted) announceGameStarted(game, req.user!.id);
       res.json(decorateGame(store, store.getGame(game.id)!, req.user));
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -1112,6 +1166,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       }
       if (!canScoreGame(req.user, game, store)) {
         res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
+        return;
+      }
+      if (isFinal(store, game)) {
+        res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
         return;
       }
       const { side, stat, delta } = req.body ?? {};
@@ -1133,6 +1191,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
         return;
       }
+      if (isFinal(store, game)) {
+        res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
+        return;
+      }
       store.recordPlay(game.id, req.body?.result, req.user!.id);
       res.json(decorateGame(store, store.getGame(game.id)!, req.user));
     } catch (err) {
@@ -1151,6 +1213,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
         return;
       }
+      if (isFinal(store, game)) {
+        res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
+        return;
+      }
       store.undoLastPlay(game.id, req.user!.id);
       res.json(decorateGame(store, store.getGame(game.id)!, req.user));
     } catch (err) {
@@ -1167,6 +1233,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       }
       if (!canScoreGame(req.user, game, store)) {
         res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
+        return;
+      }
+      if (isFinal(store, game)) {
+        res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
         return;
       }
       const { delta } = req.body ?? {};
@@ -1218,8 +1288,52 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
         return;
       }
+      if (isFinal(store, game)) {
+        res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
+        return;
+      }
       const { side, inning, delta } = req.body ?? {};
       store.bumpInningRun(game.id, side as ScoreSide, Number(inning), Number(delta), req.user!.id);
+      res.json(decorateGame(store, store.getGame(game.id)!, req.user));
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.post('/games/:id/scorelog/final', requireAuth, (req: Request, res: Response) => {
+    try {
+      const game = store.getGame(req.params.id);
+      if (!game) {
+        res.status(404).json({ error: 'Game not found' });
+        return;
+      }
+      if (!canScoreGame(req.user, game, store)) {
+        res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
+        return;
+      }
+      if (!store.getGameLog(game.id)?.liveStartedAt) {
+        res.status(409).json({ error: 'Start the game before calling it final.' });
+        return;
+      }
+      if (store.finalizeGame(game.id, req.user!.id)) announceGameFinal(game.id, req.user!.id);
+      res.json(decorateGame(store, store.getGame(game.id)!, req.user));
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.post('/games/:id/scorelog/reopen', requireAuth, (req: Request, res: Response) => {
+    try {
+      const game = store.getGame(req.params.id);
+      if (!game) {
+        res.status(404).json({ error: 'Game not found' });
+        return;
+      }
+      if (!canScoreGame(req.user, game, store)) {
+        res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
+        return;
+      }
+      store.reopenGame(game.id, req.user!.id);
       res.json(decorateGame(store, store.getGame(game.id)!, req.user));
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -1439,6 +1553,12 @@ function canKeepScore(user: PublicUser | undefined, game: Game): boolean {
   return isOnGameTeam(user, game);
 }
 
+const FINAL_LOCKED_MESSAGE = 'This game is final. Tap Reopen to change the score.';
+
+function isFinal(store: LeagueStore, game: Game): boolean {
+  return Boolean(store.getGameLog(game.id)?.finalizedAt);
+}
+
 function scoreDeniedMessage(user: PublicUser | undefined, game: Game): string {
   if (canKeepScore(user, game)) {
     return 'Scoring is closed for this game. Players on either team can keep score during the game and for 24 hours after.';
@@ -1500,8 +1620,11 @@ function decorateGame(
       liveEndsAt: window.liveEndsAt,
       closesAt: window.closesAt,
       liveStartedAt: log?.liveStartedAt ?? null,
+      final: Boolean(log?.finalizedAt),
+      finalizedAt: log?.finalizedAt ?? null,
       canStart: keeps && canStartLiveGame(scheduledMs, liveStartedAtMs, Date.now(), isAdmin),
-      canScore: keeps && canScoreLiveGame(window, isAdmin),
+      canScore: keeps && canScoreLiveGame(window, isAdmin) && !log?.finalizedAt,
+      canReopen: keeps && canScoreLiveGame(window, isAdmin) && Boolean(log?.finalizedAt),
     },
   };
 }
