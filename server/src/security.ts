@@ -17,15 +17,15 @@ export const CONTENT_SECURITY_POLICY = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  "frame-ancestors 'self'",
 ].join('; ');
 
-/** Basic browser protections on every response: no framing, no type sniffing, a strict page policy. */
+/** Basic browser protections on every response: framing only by this site itself (the device preview), no type sniffing, a strict page policy. */
 export function securityHeaders(options: { hsts: boolean }): RequestHandler {
   return (_req, res, next) => {
     res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     // Location is only ever asked for by this site, when someone taps Near me.
     res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');

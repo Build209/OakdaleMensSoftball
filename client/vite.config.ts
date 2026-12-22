@@ -46,7 +46,7 @@ export default defineConfig({
         // Adds the phone-alert handlers (public/push-sw.js) to the generated service worker.
         importScripts: ['push-sw.js'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/device-preview/],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),

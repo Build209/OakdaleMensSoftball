@@ -29,6 +29,10 @@ This folder is a copy of `main`. To connect it to GitHub so you can pull and pus
 
 The last line restores `.github/workflows/fly-deploy.yml`, which could not be copied onto this PC by Claude (workflow files are protected). After that `git status` should be clean, and `git pull` brings in new changes.
 
+## Seeing it as a phone or tablet
+- `/device-preview.html` (on the live site or locally) shows the app inside iPhone, Pixel, Galaxy, iPad and Android-tablet frames, with rotate and zoom. Same origin, so sign-in carries over. The app allows framing by itself only.
+- `node scripts/device-matrix.mjs [baseUrl] [outDir] [path ...]` opens the app as every device (sizes, density, touch, both ways up) and reports overflow, small tap targets and errors, with screenshots. Needs Playwright and Chrome (`PLAYWRIGHT`, `CHROME`); sign in with local dev logins only via `LOGIN_EMAIL`/`LOGIN_PASSWORD`. Chrome engine only, not Safari.
+
 ## Known leftovers
 - Vite 5 and Vitest 2 (dev tools only) have advisories; upgrading them is a major version change, planned with the redesign.
 - Two old branches are intentionally not merged: `cursor/suggestions-team-chat-73f2` (the app dropped the suggestions box) and any other `cursor/*` branch already contained in `main`.
