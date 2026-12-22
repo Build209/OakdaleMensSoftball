@@ -52,6 +52,66 @@ export interface GamePlay {
   createdAt: string;
 }
 
+export type BookResult =
+  | 'single'
+  | 'double'
+  | 'triple'
+  | 'homer'
+  | 'walk'
+  | 'strikeout'
+  | 'out'
+  | 'error'
+  | 'fielders_choice'
+  | 'sac_fly'
+  | 'double_play';
+export type BookDest = 1 | 2 | 3 | 'score' | 'out';
+export interface BookMove {
+  from: 1 | 2 | 3;
+  to: BookDest;
+}
+export interface BookPlayInput {
+  result: BookResult;
+  batterTo?: BookDest;
+  moves?: BookMove[];
+  rbi?: number | null;
+  errors?: number;
+}
+export interface ScorebookPa {
+  id: number;
+  batterId: string;
+  teamId: string;
+  name: string;
+  side: ScoreSide;
+  inning: number;
+  half: InningHalf;
+  result: BookResult;
+  outsBefore: number;
+  basesBefore: [number | null, number | null, number | null];
+  reached: 0 | 1 | 2 | 3 | 4;
+  scored: boolean;
+  out: boolean;
+  outNumber: number | null;
+  moves: BookMove[];
+  batterTo: BookDest;
+  runsOnPlay: number;
+  rbi: number;
+  errors: number;
+}
+export interface ScorebookView {
+  inning: number;
+  half: InningHalf;
+  outs: number;
+  bases: Array<{ paId: number; batterId: string; name: string } | null>;
+  pas: ScorebookPa[];
+  awayHits: number;
+  homeHits: number;
+  awayErrors: number;
+  homeErrors: number;
+  awayLob: number;
+  homeLob: number;
+  nextBatter: LineupPlayer | null;
+}
+
 export interface LineupPlayer {
   id: string;
   name: string;
@@ -123,6 +183,7 @@ export interface Game {
   scoring?: GameScoring;
   lineups?: { away: GameLineup; home: GameLineup };
   plays?: GamePlay[];
+  scorebook?: ScorebookView | null;
 }
 
 export interface StandingRow {
@@ -527,6 +588,12 @@ export const api = {
   getGame: (gameId: string) => request<Game>(`/api/games/${gameId}`),
   startLiveGame: (gameId: string) =>
     request<Game>(`/api/games/${gameId}/scorelog/start`, { method: 'POST' }),
+  recordBookPlay: (gameId: string, input: BookPlayInput) =>
+    request<Game>(`/api/games/${gameId}/scorebook/play`, { method: 'POST', body: JSON.stringify(input) }),
+  editBookPlay: (gameId: string, playId: number, input: BookPlayInput) =>
+    request<Game>(`/api/games/${gameId}/scorebook/play/${playId}`, { method: 'PUT', body: JSON.stringify(input) }),
+  undoBookPlay: (gameId: string) =>
+    request<Game>(`/api/games/${gameId}/scorebook/undo`, { method: 'POST' }),
   finalizeGame: (gameId: string) =>
     request<Game>(`/api/games/${gameId}/scorelog/final`, { method: 'POST' }),
   reopenGame: (gameId: string) =>

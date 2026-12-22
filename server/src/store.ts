@@ -50,6 +50,17 @@ import { createSeedData, LEGACY_BEER_LEAGUE_RULES } from './seed.js';
 import { DEFAULT_LOCATION, DEFAULT_WEEKS, generateRoundRobin, type GenerateOptions } from './schedule.js';
 import { leagueDateKey } from './leagueTime.js';
 import {
+  battingSide,
+  completeInput,
+  replay as replayBook,
+  ScorebookError,
+  type BookEvent,
+  type BookPlayInput,
+  type Dest,
+  type ReplayPa,
+  type RunnerMove,
+} from './scorebook.js';
+import {
   SIM_FREE_AGENT_COUNT,
   SIM_GUESTS_PER_TEAM,
   pickSimHit,
@@ -88,6 +99,7 @@ import {
   lineForDisplay,
   lineupLocksAt,
   normalizePlayResult,
+  padLine,
   parseHalf,
   parseLine,
   parsePlayerIds,
@@ -618,6 +630,38 @@ function gameFromRow(row: GameRow): Game {
   });
 }
 
+export interface ScorebookView {
+  inning: number;
+  half: InningHalf;
+  outs: number;
+  bases: Array<{ paId: number; batterId: string; name: string } | null>;
+  pas: Array<ReplayPa & { name: string }>;
+  awayHits: number;
+  homeHits: number;
+  awayErrors: number;
+  homeErrors: number;
+  awayLob: number;
+  homeLob: number;
+  nextBatter: LineupPlayer | null;
+}
+
+/** How a scorebook play shows up in player stats (which count at-bats, hits and strikeouts). */
+function storedResultFor(pa: ReplayPa): StoredPlayResult | null {
+  switch (pa.result) {
+    case 'single':
+    case 'double':
+    case 'triple':
+    case 'homer':
+    case 'walk':
+    case 'strikeout':
+      return pa.result;
+    case 'sac_fly':
+      return null;
+    default:
+      return 'out'; // out, error, fielder's choice and double play are at-bats without a hit
+  }
+}
+
 function gameLogFromRow(row: GameLogRow): GameLog {
   const currentInning = Math.max(1, Number(row.currentInning) || 1);
   const currentHalf = parseHalf(row.currentHalf);
@@ -812,6 +856,7 @@ export class LeagueStore {
     this.ensureGameLogColumns();
     this.ensureFaInvitesTable();
     this.ensurePlateAppearancesTable();
+    this.ensureGameEventsTable();
     if (sqlitePath) this.importLegacyJsonIfNeeded(sqlitePath);
     if (options.blankLeagueName && this.countTeams() === 0 && !this.getCustomLeagueName()) {
       this.seedBlankLeague(options.blankLeagueName);
@@ -1490,6 +1535,7 @@ export class LeagueStore {
     );
     const tx = this.db.transaction(() => {
       this.db.prepare('DELETE FROM game_plate_appearances').run();
+      this.db.prepare('DELETE FROM game_events').run();
       this.db.prepare('DELETE FROM game_logs').run();
       this.db.prepare('DELETE FROM game_lineups').run();
       this.db.prepare('DELETE FROM games').run();
@@ -2219,6 +2265,238 @@ export class LeagueStore {
     return this.getGame(gameId)!;
   }
 
+  private ensureGameEventsTable(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS game_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        gameId TEXT NOT NULL,
+        batterId TEXT NOT NULL,
+        teamId TEXT NOT NULL,
+        result TEXT NOT NULL,
+        batterTo TEXT NOT NULL,
+        moves TEXT NOT NULL,
+        rbi INTEGER,
+        errors INTEGER NOT NULL DEFAULT 0,
+        createdAt TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_events_game ON game_events (gameId);
+    `);
+  }
+
+  // ---- Scorebook: plays with runners, replayed to give the score ----
+
+  listBookEvents(gameId: string): BookEvent[] {
+    const rows = this.db
+      .prepare('SELECT * FROM game_events WHERE gameId = ? ORDER BY id ASC')
+      .all(gameId) as Array<{
+      id: number;
+      batterId: string;
+      teamId: string;
+      result: string;
+      batterTo: string;
+      moves: string;
+      rbi: number | null;
+      errors: number;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      batterId: row.batterId,
+      teamId: row.teamId,
+      result: row.result as BookEvent['result'],
+      batterTo: (['1', '2', '3'].includes(row.batterTo) ? Number(row.batterTo) : row.batterTo) as Dest,
+      moves: JSON.parse(row.moves) as RunnerMove[],
+      rbi: row.rbi,
+      errors: row.errors,
+    }));
+  }
+
+  bookActive(gameId: string): boolean {
+    const row = this.db.prepare('SELECT COUNT(*) AS n FROM game_events WHERE gameId = ?').get(gameId) as { n: number };
+    return row.n > 0;
+  }
+
+  private bookTeams(game: Game): { away: string; home: string } {
+    return { away: game.awayTeamId, home: game.homeTeamId };
+  }
+
+  private playerNames(ids: string[]): Map<string, string> {
+    const names = new Map<string, string>();
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return names;
+    const marks = unique.map(() => '?').join(',');
+    for (const row of this.db.prepare(`SELECT id, name FROM users WHERE id IN (${marks})`).all(...unique) as Array<{ id: string; name: string }>) {
+      names.set(row.id, row.name);
+    }
+    for (const row of this.db.prepare(`SELECT id, name FROM players WHERE id IN (${marks})`).all(...unique) as Array<{ id: string; name: string }>) {
+      if (!names.has(row.id)) names.set(row.id, row.name);
+    }
+    return names;
+  }
+
+  /** The scorebook for a game as the app shows it, or null when the game is not scored this way. */
+  getScorebook(game: Game): ScorebookView | null {
+    const events = this.listBookEvents(game.id);
+    if (events.length === 0) return null;
+    try {
+      const { state, pas } = replayBook(events, this.bookTeams(game));
+      const names = this.playerNames(events.map((e) => e.batterId));
+      const byId = new Map(pas.map((p) => [p.id, p]));
+      const side = battingSide(state.half);
+      const teamId = side === 'home' ? game.homeTeamId : game.awayTeamId;
+      const slots = this.lineupSlots(game.id, teamId);
+      const count = side === 'home' ? state.homePas : state.awayPas;
+      const nextBatter = slots.length ? slots[wrapBatterIndex(count, slots.length)] : null;
+      return {
+        inning: state.inning,
+        half: state.half,
+        outs: state.outs,
+        bases: state.bases.map((id) => {
+          if (id === null) return null;
+          const pa = byId.get(id)!;
+          return { paId: id, batterId: pa.batterId, name: names.get(pa.batterId) ?? 'Unknown' };
+        }),
+        pas: pas.map((pa) => ({ ...pa, name: names.get(pa.batterId) ?? 'Unknown' })),
+        awayHits: state.awayHits,
+        homeHits: state.homeHits,
+        awayErrors: state.awayErrors,
+        homeErrors: state.homeErrors,
+        awayLob: state.awayLob,
+        homeLob: state.homeLob,
+        nextBatter,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** True when the game already has a score from the simple pad or the old play pad. */
+  hasHandScoring(game: Game): boolean {
+    const log = this.getGameLog(game.id);
+    const plays = this.db.prepare('SELECT COUNT(*) AS n FROM game_plate_appearances WHERE gameId = ?').get(game.id) as { n: number };
+    if (plays.n > 0) return true;
+    if (game.played) return true;
+    if (!log) return false;
+    return sumLine(log.awayLine) > 0 || sumLine(log.homeLine) > 0 || log.currentOuts > 0 || log.currentInning > 1 || log.currentHalf === 'bottom';
+  }
+
+  /** Writes everything the rest of the app reads (line score, outs, standings, player stats) from the plays. */
+  private rebuildFromEvents(game: Game, userId: string): void {
+    const events = this.listBookEvents(game.id);
+    const { state, pas } = replayBook(events, this.bookTeams(game));
+    const now = new Date().toISOString();
+    this.ensureGameLog(game.id);
+    const awayLine = padLine(state.awayLine);
+    const homeLine = padLine(state.homeLine);
+    const awayLen = this.lineupLength(game.id, game.awayTeamId);
+    const homeLen = this.lineupLength(game.id, game.homeTeamId);
+    this.db
+      .prepare(
+        `UPDATE game_logs SET awayLine = ?, homeLine = ?, currentInning = ?, currentHalf = ?, currentOuts = ?,
+         awayBatterIndex = ?, homeBatterIndex = ?, awayHits = ?, homeHits = ?, updatedAt = ?, updatedByUserId = ?
+         WHERE gameId = ?`,
+      )
+      .run(
+        JSON.stringify(awayLine),
+        JSON.stringify(homeLine),
+        state.inning,
+        state.half,
+        state.outs,
+        awayLen > 0 ? state.awayPas % awayLen : 0,
+        homeLen > 0 ? state.homePas % homeLen : 0,
+        state.awayHits,
+        state.homeHits,
+        now,
+        userId,
+        game.id,
+      );
+    const awayRuns = sumLine(awayLine);
+    const homeRuns = sumLine(homeLine);
+    if (awayRuns === 0 && homeRuns === 0) {
+      this.db.prepare('UPDATE games SET homeScore = NULL, awayScore = NULL, played = 0 WHERE id = ?').run(game.id);
+    } else {
+      this.db.prepare('UPDATE games SET homeScore = ?, awayScore = ?, played = 1 WHERE id = ?').run(homeRuns, awayRuns, game.id);
+    }
+    // Player stats read plate appearances, so they are rewritten from the plays too. A sacrifice fly is not an at-bat.
+    this.db.prepare('DELETE FROM game_plate_appearances WHERE gameId = ?').run(game.id);
+    for (const pa of pas) {
+      const stored = storedResultFor(pa);
+      if (stored) this.recordPlateAppearance(game.id, pa.batterId, pa.teamId, pa.side, stored, pa.inning, pa.half);
+    }
+  }
+
+  recordBookPlay(gameId: string, input: BookPlayInput, userId: string): Game {
+    const game = this.getGame(gameId);
+    if (!game) throw new Error(`Unknown game: ${gameId}`);
+    try {
+      const tx = this.db.transaction(() => {
+        const events = this.listBookEvents(gameId);
+        if (events.length === 0 && this.hasHandScoring(game)) {
+          throw new ScorebookError(
+            'This game already has a score from Simple scoring. Finish it there, or take the score back to 0–0 first.',
+          );
+        }
+        const { state } = replayBook(events, this.bookTeams(game));
+        const side = battingSide(state.half);
+        const teamId = side === 'home' ? game.homeTeamId : game.awayTeamId;
+        const slots = this.lineupSlots(gameId, teamId);
+        if (slots.length === 0) {
+          throw new ScorebookError("Set the batting team's lineup before recording plays.");
+        }
+        const batter = slots[wrapBatterIndex(side === 'home' ? state.homePas : state.awayPas, slots.length)];
+        const done = completeInput(input, state.bases);
+        this.db
+          .prepare(
+            `INSERT INTO game_events (gameId, batterId, teamId, result, batterTo, moves, rbi, errors, createdAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(gameId, batter.id, teamId, input.result, String(done.batterTo), JSON.stringify(done.moves), done.rbi, done.errors, new Date().toISOString());
+        this.rebuildFromEvents(game, userId); // replays, so a play that cannot happen rolls everything back
+      });
+      tx();
+    } catch (err) {
+      if (err instanceof ScorebookError) throw new Error(err.message);
+      throw err;
+    }
+    return this.getGame(gameId)!;
+  }
+
+  editBookPlay(gameId: string, eventId: number, input: BookPlayInput, userId: string): Game {
+    const game = this.getGame(gameId);
+    if (!game) throw new Error(`Unknown game: ${gameId}`);
+    try {
+      const tx = this.db.transaction(() => {
+        const events = this.listBookEvents(gameId);
+        const index = events.findIndex((e) => e.id === eventId);
+        if (index < 0) throw new ScorebookError('That play was not found');
+        const before = replayBook(events.slice(0, index), this.bookTeams(game)).state;
+        const done = completeInput(input, before.bases);
+        this.db
+          .prepare('UPDATE game_events SET result = ?, batterTo = ?, moves = ?, rbi = ?, errors = ? WHERE id = ? AND gameId = ?')
+          .run(input.result, String(done.batterTo), JSON.stringify(done.moves), done.rbi, done.errors, eventId, gameId);
+        this.rebuildFromEvents(game, userId);
+      });
+      tx();
+    } catch (err) {
+      if (err instanceof ScorebookError) throw new Error(err.message);
+      throw err;
+    }
+    return this.getGame(gameId)!;
+  }
+
+  /** Takes back the most recent play. */
+  undoBookPlay(gameId: string, userId: string): Game {
+    const game = this.getGame(gameId);
+    if (!game) throw new Error(`Unknown game: ${gameId}`);
+    const tx = this.db.transaction(() => {
+      const last = this.db.prepare('SELECT id FROM game_events WHERE gameId = ? ORDER BY id DESC LIMIT 1').get(gameId) as { id: number } | undefined;
+      if (!last) return;
+      this.db.prepare('DELETE FROM game_events WHERE id = ?').run(last.id);
+      this.rebuildFromEvents(game, userId);
+    });
+    tx();
+    return this.getGame(gameId)!;
+  }
+
   undoLastPlay(gameId: string, userId: string): Game {
     const game = this.getGame(gameId);
     if (!game) throw new Error(`Unknown game: ${gameId}`);
@@ -2515,6 +2793,7 @@ export class LeagueStore {
 
   private removeGameRows(gameId: string): void {
     this.db.prepare('DELETE FROM game_plate_appearances WHERE gameId = ?').run(gameId);
+    this.db.prepare('DELETE FROM game_events WHERE gameId = ?').run(gameId);
     this.db.prepare('DELETE FROM game_logs WHERE gameId = ?').run(gameId);
     this.db.prepare('DELETE FROM game_lineups WHERE gameId = ?').run(gameId);
     this.db.prepare('DELETE FROM fa_invites WHERE gameId = ?').run(gameId);
@@ -4034,6 +4313,7 @@ export class LeagueStore {
       ).c;
       this.db.prepare('UPDATE games SET homeScore = NULL, awayScore = NULL, played = 0').run();
       this.db.prepare('DELETE FROM game_plate_appearances').run();
+      this.db.prepare('DELETE FROM game_events').run();
       this.db.prepare('DELETE FROM game_logs').run();
       this.db.prepare('DELETE FROM game_lineups').run();
 

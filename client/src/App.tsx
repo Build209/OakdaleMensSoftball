@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayResult, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
+import { ScorebookGrid, ScorebookPad } from './Scorebook';
+import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScorebookPa, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
 import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, PhoneAlerts, ScheduleTools, SetupChecklist, WeekTurnoutCard, WhereWePlayCard } from './CommissionerTools';
 import LeagueAvatar from './LeagueAvatar';
@@ -2151,8 +2152,10 @@ function LiveScoreboard({
   const canScore = Boolean(scoring?.canScore);
   const final = isFinalGame(game);
   const canReopen = Boolean(scoring?.canReopen);
-  const [style, setStyle] = useScoringStyle();
-  const detailed = style === 'detailed';
+  const [chosenStyle, setStyle] = useScoringStyle();
+  const [editingPa, setEditingPa] = useState<ScorebookPa | null>(null);
+  const bookActive = Boolean(game.scorebook);
+  const scorebookStyle = bookActive || chosenStyle === 'scorebook';
   const remaining =
     phase === 'live'
       ? remainingLabel(scoring?.liveEndsAt)
@@ -2244,11 +2247,11 @@ function LiveScoreboard({
         awayName={game.awayTeamName}
         homeName={game.homeTeamName}
         box={box}
-        canScore={canScore && detailed}
+        canScore={false}
         busy={busy}
         onRun={(action) => run(action)}
       />
-      {(detailed || !canScore) && (
+      {!canScore && (
       <div className="inning-outs">
         <div className="inning-outs-copy">
           <span className="mlb-outs-label">Outs</span>
@@ -2280,7 +2283,7 @@ function LiveScoreboard({
             </div>
           )}
         </div>
-        {(detailed || !canScore) && (
+        {!canScore && (
         <div className="batter-up">
           <p
             className="batter-slot"
@@ -2306,23 +2309,28 @@ function LiveScoreboard({
         )}
       </div>
       )}
-      {canScore && (
+      {canScore && !bookActive && (
         <div className="scoring-style" role="group" aria-label="Scoring style">
-          <button type="button" className={!detailed ? 'is-on' : ''} aria-pressed={!detailed} onClick={() => setStyle('simple')}>
+          <button type="button" className={!scorebookStyle ? 'is-on' : ''} aria-pressed={!scorebookStyle} onClick={() => setStyle('simple')}>
             Simple
           </button>
-          <button type="button" className={detailed ? 'is-on' : ''} aria-pressed={detailed} onClick={() => setStyle('detailed')}>
-            Detailed
+          <button type="button" className={scorebookStyle ? 'is-on' : ''} aria-pressed={scorebookStyle} onClick={() => setStyle('scorebook')}>
+            Scorebook
           </button>
         </div>
       )}
-      {canScore && !detailed && <SimpleScorePad game={game} box={box} busy={busy} onRun={(action) => run(action)} />}
-      {canScore && detailed && (
-        <PlayLogPad
+      {canScore && !scorebookStyle && <SimpleScorePad game={game} box={box} busy={busy} onRun={(action) => run(action)} />}
+      {canScore && scorebookStyle && (
+        <ScorebookPad
           game={game}
           busy={busy}
-          onRun={(action) => run(action)}
+          onRun={(action, ok) => run(action, ok)}
+          editing={editingPa}
+          onEditDone={() => setEditingPa(null)}
         />
+      )}
+      {game.scorebook && (
+        <ScorebookGrid game={game} book={game.scorebook} onEdit={canScore ? (pa) => setEditingPa(pa) : undefined} />
       )}
       {(canScore || canReopen) && Boolean(scoring?.liveStartedAt) && (
         <FinalControls
@@ -2333,7 +2341,7 @@ function LiveScoreboard({
           onRun={(action, ok) => run(action, ok)}
         />
       )}
-      {!canScore && (game.plays?.length ?? 0) > 0 && <PlayByPlayList plays={game.plays ?? []} expandable />}
+      {!canScore && !game.scorebook && (game.plays?.length ?? 0) > 0 && <PlayByPlayList plays={game.plays ?? []} expandable />}
       {canStart && (
         <button
           type="button"
@@ -2361,15 +2369,18 @@ function LiveScoreboard({
 
 const SCORING_STYLE_KEY = 'scoring-style';
 
-function useScoringStyle(): ['simple' | 'detailed', (value: 'simple' | 'detailed') => void] {
-  const [style, setStyleState] = useState<'simple' | 'detailed'>(() => {
+type ScoringStyle = 'simple' | 'scorebook';
+
+function useScoringStyle(): [ScoringStyle, (value: ScoringStyle) => void] {
+  const [style, setStyleState] = useState<ScoringStyle>(() => {
     try {
-      return window.localStorage.getItem(SCORING_STYLE_KEY) === 'detailed' ? 'detailed' : 'simple';
+      const saved = window.localStorage.getItem(SCORING_STYLE_KEY);
+      return saved === 'scorebook' || saved === 'detailed' ? 'scorebook' : 'simple';
     } catch {
       return 'simple';
     }
   });
-  const setStyle = (value: 'simple' | 'detailed') => {
+  const setStyle = (value: ScoringStyle) => {
     setStyleState(value);
     try {
       window.localStorage.setItem(SCORING_STYLE_KEY, value);
@@ -2525,15 +2536,6 @@ function playerLabel(player?: LineupPlayer | null): string {
   return player.number != null ? `#${player.number} ${player.name}` : player.name;
 }
 
-const PLAY_BUTTONS: Array<{ result: PlayResult; label: string }> = [
-  { result: 'single', label: 'Single' },
-  { result: 'double', label: 'Double' },
-  { result: 'triple', label: 'Triple' },
-  { result: 'homer', label: 'HR' },
-  { result: 'out', label: 'Out' },
-  { result: 'strikeout', label: 'K' },
-];
-
 function playLabel(result: string): string {
   switch (result) {
     case 'single':
@@ -2576,52 +2578,6 @@ function formatLineupLock(iso: string | null | undefined): string | null {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
-function PlayLogPad({
-  game,
-  busy,
-  onRun,
-}: {
-  game: Game;
-  busy: boolean;
-  onRun: (action: () => Promise<Game>) => void;
-}) {
-  const box = game.box;
-  const lineup = box ? battingLineup(game, box) : undefined;
-  const batter = lineup?.atBat;
-  const canTap = Boolean(batter);
-  return (
-    <div className="play-log-pad">
-      <p className="play-log-heading">
-        {batter ? `What did ${playerLabel(batter)} do?` : 'Set the batting lineup to start the game log.'}
-      </p>
-      <div className="play-buttons" role="group" aria-label="Record a play">
-        {PLAY_BUTTONS.map((button) => (
-          <button
-            key={button.result}
-            type="button"
-            className={`play-btn play-${button.result}`}
-            disabled={busy || !canTap}
-            aria-label={`Record ${button.label}`}
-            onClick={() => onRun(() => api.recordPlay(game.id, button.result))}
-          >
-            {button.label}
-          </button>
-        ))}
-      </div>
-      <PlayByPlayList plays={game.plays ?? []} expandable />
-      <button
-        type="button"
-        className="play-undo"
-        disabled={busy || (game.plays?.length ?? 0) === 0}
-        aria-label="Undo last play"
-        onClick={() => onRun(() => api.undoLastPlay(game.id))}
-      >
-        Undo last play
-      </button>
-    </div>
-  );
 }
 
 function PlayByPlayList({ plays, expandable = false }: { plays: GamePlay[]; expandable?: boolean }) {

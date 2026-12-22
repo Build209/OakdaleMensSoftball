@@ -24,6 +24,7 @@ import { corsFor, jsonErrorHandler, securityHeaders } from './security.js';
 import { parseSubscription, shortenForAlert, type PushService } from './push.js';
 import type { IdentityDirectory } from './identities.js';
 import { queuePlayerStatsSheetSync, registerPlayerStatsSheetRoutes } from './playerStatsSheetApi.js';
+import type { BookPlayInput } from './scorebook.js';
 import {
   collectNotifyEmails,
   createMailer,
@@ -1121,6 +1122,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
         return;
       }
+      if (store.bookActive(game.id)) {
+        res.status(409).json({ error: BOOK_ACTIVE_MESSAGE });
+        return;
+      }
       const { homeScore, awayScore } = req.body ?? {};
       const updated = store.recordResult(req.params.id, Number(homeScore), Number(awayScore), req.user!.id);
       if (store.finalizeGame(req.params.id, req.user!.id)) announceGameFinal(req.params.id, req.user!.id);
@@ -1172,6 +1177,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
         return;
       }
+      if (store.bookActive(game.id)) {
+        res.status(409).json({ error: BOOK_ACTIVE_MESSAGE });
+        return;
+      }
       const { side, stat, delta } = req.body ?? {};
       store.bumpScoreStat(game.id, side as ScoreSide, stat as ScoreStat, Number(delta), req.user!.id);
       res.json(decorateGame(store, store.getGame(game.id)!, req.user));
@@ -1193,6 +1202,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       }
       if (isFinal(store, game)) {
         res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
+        return;
+      }
+      if (store.bookActive(game.id)) {
+        res.status(409).json({ error: BOOK_ACTIVE_MESSAGE });
         return;
       }
       store.recordPlay(game.id, req.body?.result, req.user!.id);
@@ -1217,6 +1230,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
         return;
       }
+      if (store.bookActive(game.id)) {
+        res.status(409).json({ error: BOOK_ACTIVE_MESSAGE });
+        return;
+      }
       store.undoLastPlay(game.id, req.user!.id);
       res.json(decorateGame(store, store.getGame(game.id)!, req.user));
     } catch (err) {
@@ -1237,6 +1254,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       }
       if (isFinal(store, game)) {
         res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
+        return;
+      }
+      if (store.bookActive(game.id)) {
+        res.status(409).json({ error: BOOK_ACTIVE_MESSAGE });
         return;
       }
       const { delta } = req.body ?? {};
@@ -1292,6 +1313,10 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
         res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
         return;
       }
+      if (store.bookActive(game.id)) {
+        res.status(409).json({ error: BOOK_ACTIVE_MESSAGE });
+        return;
+      }
       const { side, inning, delta } = req.body ?? {};
       store.bumpInningRun(game.id, side as ScoreSide, Number(inning), Number(delta), req.user!.id);
       res.json(decorateGame(store, store.getGame(game.id)!, req.user));
@@ -1335,6 +1360,76 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       }
       store.reopenGame(game.id, req.user!.id);
       res.json(decorateGame(store, store.getGame(game.id)!, req.user));
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  // ---- Scorebook: record, fix and take back plays, with runners ----
+
+  function bookInput(body: unknown): BookPlayInput {
+    const b = (body ?? {}) as Record<string, unknown>;
+    return {
+      result: b.result as BookPlayInput['result'],
+      batterTo: b.batterTo as BookPlayInput['batterTo'],
+      moves: b.moves as BookPlayInput['moves'],
+      rbi: b.rbi as BookPlayInput['rbi'],
+      errors: b.errors as BookPlayInput['errors'],
+    };
+  }
+
+  function bookGuard(req: Request, res: Response): Game | null {
+    const game = store.getGame(req.params.id);
+    if (!game) {
+      res.status(404).json({ error: 'Game not found' });
+      return null;
+    }
+    if (!canScoreGame(req.user, game, store)) {
+      res.status(403).json({ error: scoreDeniedMessage(req.user, game) });
+      return null;
+    }
+    if (isFinal(store, game)) {
+      res.status(409).json({ error: FINAL_LOCKED_MESSAGE });
+      return null;
+    }
+    if (!store.getGameLog(game.id)?.liveStartedAt) {
+      res.status(409).json({ error: 'Start the game before scoring plays.' });
+      return null;
+    }
+    return game;
+  }
+
+  api.post('/games/:id/scorebook/play', requireAuth, (req: Request, res: Response) => {
+    try {
+      const game = bookGuard(req, res);
+      if (!game) return;
+      store.recordBookPlay(game.id, bookInput(req.body), req.user!.id);
+      res.json(decorateGame(store, store.getGame(game.id)!, req.user));
+      queuePlayerStatsSheetSync(store);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.put('/games/:id/scorebook/play/:eventId', requireAuth, (req: Request, res: Response) => {
+    try {
+      const game = bookGuard(req, res);
+      if (!game) return;
+      store.editBookPlay(game.id, Number(req.params.eventId), bookInput(req.body), req.user!.id);
+      res.json(decorateGame(store, store.getGame(game.id)!, req.user));
+      queuePlayerStatsSheetSync(store);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  api.post('/games/:id/scorebook/undo', requireAuth, (req: Request, res: Response) => {
+    try {
+      const game = bookGuard(req, res);
+      if (!game) return;
+      store.undoBookPlay(game.id, req.user!.id);
+      res.json(decorateGame(store, store.getGame(game.id)!, req.user));
+      queuePlayerStatsSheetSync(store);
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }
@@ -1553,6 +1648,7 @@ function canKeepScore(user: PublicUser | undefined, game: Game): boolean {
   return isOnGameTeam(user, game);
 }
 
+const BOOK_ACTIVE_MESSAGE = 'This game is being scored in the scorebook. Change plays there.';
 const FINAL_LOCKED_MESSAGE = 'This game is final. Tap Reopen to change the score.';
 
 function isFinal(store: LeagueStore, game: Game): boolean {
@@ -1604,6 +1700,7 @@ function decorateGame(
     awayAttendance: attendance?.get(`${game.awayTeamId}:${game.week}`) ?? EMPTY_ATTENDANCE,
     box: store.getGameBox(game, log),
     plays: store.listGamePlays(game.id),
+    scorebook: store.getScorebook(game),
     lineups: (() => {
       const awayIds = store.getLineupSlots(game.id, game.awayTeamId).slots.map((slot) => slot.id);
       const homeIds = store.getLineupSlots(game.id, game.homeTeamId).slots.map((slot) => slot.id);

@@ -183,7 +183,7 @@ function jsonOk(data: unknown) {
 }
 
 beforeEach(() => {
-  window.localStorage.setItem('scoring-style', 'detailed');
+  window.localStorage.setItem('scoring-style', 'scorebook');
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -735,6 +735,7 @@ describe('App', () => {
   });
 
   it('lets a manager start a game and bump runs', async () => {
+    window.localStorage.setItem('scoring-style', 'simple');
     const managerUser = {
       id: 'u-mgr',
       email: 'manager@oakdale.local',
@@ -800,25 +801,20 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.getByText('LIVE')).toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: 'Increase Oakdale Tigers R' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Increase Oakdale Tigers H' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a run for Oakdale Tigers' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Increase Oakdale Tigers beers' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Increase Da Beers beers' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Beers drank')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Increase Oakdale Tigers inning/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Increase Oakdale Tigers R' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a run for Oakdale Tigers' }));
     await waitFor(() => {
       expect(screen.getByLabelText('Live box score')).toHaveTextContent(/0\s*LIVE\s*1/);
     });
-    expect(screen.getByRole('button', { name: 'Record Single' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Record Double' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Record Triple' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Record HR' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Record Out' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Record K' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Scorebook' }));
+    for (const name of ['Single', 'Double', 'Triple', 'HR', 'Walk', 'Error', 'K', 'Out', 'Sac fly', 'Double play']) {
+      expect(screen.getByRole('button', { name: `Record ${name}` })).toBeInTheDocument();
+    }
   });
 
-  it('records a play, appends it to the log, and shows lineup stat lines', async () => {
+  describe('scorebook entry', () => {
     const managerUser = {
       id: 'u-mgr',
       email: 'manager@oakdale.local',
@@ -827,89 +823,139 @@ describe('App', () => {
       teamId: 'tigers',
       createdAt: '2026-04-01T00:00:00.000Z',
     };
-    const liveGame = {
-      ...scheduleGames[0],
-      scoring: {
-        ...scheduleGames[0].scoring!,
-        phase: 'live' as const,
-        open: true,
-        liveStartedAt: '2026-09-26T19:00:00.000Z',
-        canStart: false,
-        canScore: true,
-      },
-    };
-    const afterSingle = {
-      ...liveGame,
-      box: { ...liveGame.box!, awayHits: 1 },
-      plays: [
-        {
-          id: 1,
-          playerId: 'u-pat',
-          name: 'Pat Lead',
-          result: 'single' as const,
-          side: 'away' as const,
-          inning: 1,
-          half: 'top' as const,
-          createdAt: '2026-09-26T19:01:00.000Z',
+    const pa = (id: number, extra: Record<string, unknown> = {}) => ({
+      id,
+      batterId: `b${id}`,
+      teamId: 'da-beers',
+      name: `Batter ${id}`,
+      side: 'away' as const,
+      inning: 1,
+      half: 'top' as const,
+      result: 'single' as const,
+      outsBefore: 0,
+      basesBefore: [null, null, null],
+      reached: 1,
+      scored: false,
+      out: false,
+      outNumber: null,
+      moves: [],
+      batterTo: 1 as const,
+      runsOnPlay: 0,
+      rbi: 0,
+      errors: 0,
+      ...extra,
+    });
+    function book(pas: ReturnType<typeof pa>[], bases: Array<{ paId: number; batterId: string; name: string } | null>) {
+      return {
+        inning: 1,
+        half: 'top' as const,
+        outs: 0,
+        bases,
+        pas,
+        awayHits: pas.length,
+        homeHits: 0,
+        awayErrors: 0,
+        homeErrors: 0,
+        awayLob: 0,
+        homeLob: 0,
+        nextBatter: { id: 'p1', name: 'Next Up', number: 7 },
+      };
+    }
+    function liveGameWith(scorebook: ReturnType<typeof book> | null) {
+      return {
+        ...scheduleGames[0],
+        scorebook,
+        scoring: {
+          ...scheduleGames[0].scoring!,
+          phase: 'live' as const,
+          open: true,
+          liveStartedAt: '2026-09-26T19:00:00.000Z',
+          canStart: false,
+          canScore: true,
         },
-      ],
-      lineups: {
-        ...liveGame.lineups!,
-        away: {
-          ...liveGame.lineups!.away,
-          atBat: liveGame.lineups!.away.slots[1],
-          onDeck: liveGame.lineups!.away.slots[0],
-          slots: [
-            {
-              ...liveGame.lineups!.away.slots[0],
-              stats: { gamesPlayed: 1, hits: 2, atBats: 3, average: '.667', singles: 2, doubles: 0, triples: 0, homers: 0, strikeouts: 0, outs: 1 },
-            },
-            liveGame.lineups!.away.slots[1],
-          ],
-        },
-      },
-    };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (url.includes('/api/auth/me')) return jsonOk({ user: managerUser });
-        if (url.includes('/api/theme')) return jsonOk(theme);
-        if (url.includes('/api/landing')) return jsonOk(landing);
-        if (url.includes('/api/standings')) return jsonOk(standings);
-        if (url.includes('/scorelog/play') && init?.method === 'POST') return jsonOk(afterSingle);
-        if (url.includes('/api/games/') && !url.includes('/scorelog') && !url.includes('/lineups')) return jsonOk(liveGame);
-        if (url.includes('/api/schedule')) return jsonOk([liveGame]);
-        if (url.includes('/api/teams')) return jsonOk(teams);
-        if (url.includes('/roster')) return jsonOk(rosterPayload);
-        if (url.includes('/messages')) return jsonOk([]);
-        return jsonOk([]);
-      }),
-    );
+      };
+    }
+    function stub(game: ReturnType<typeof liveGameWith>, after: ReturnType<typeof liveGameWith>) {
+      const posts: Array<{ url: string; method: string; body: unknown }> = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url.includes('/api/auth/me')) return jsonOk({ user: managerUser });
+          if (url.includes('/api/theme')) return jsonOk(theme);
+          if (url.includes('/api/landing')) return jsonOk(landing);
+          if (url.includes('/api/standings')) return jsonOk(standings);
+          if (url.includes('/scorebook/') && init?.method) {
+            posts.push({ url, method: init.method, body: init.body ? JSON.parse(String(init.body)) : null });
+            return jsonOk(after);
+          }
+          if (url.includes('/api/games/') && !url.includes('/lineups')) return jsonOk(game);
+          if (url.includes('/api/schedule')) return jsonOk([game]);
+          if (url.includes('/api/teams')) return jsonOk(teams);
+          return jsonOk([]);
+        }),
+      );
+      return posts;
+    }
 
-    renderApp();
-    fireEvent.click(screen.getByRole('tab', { name: 'Schedule' }));
-    await waitFor(() => {
-      expect(screen.getByText(/Week 1 — Wed May 6/)).toBeInTheDocument();
+    it('records a result with one tap when nobody is on base', async () => {
+      window.localStorage.setItem('scoring-style', 'scorebook');
+      window.history.replaceState({}, '', '/games/g1');
+      const posts = stub(liveGameWith(null), liveGameWith(book([pa(1)], [{ paId: 1, batterId: 'b1', name: 'Batter 1' }, null, null])));
+      renderApp();
+      fireEvent.click(await screen.findByRole('button', { name: 'Record Single' }));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0].url).toMatch(/\/scorebook\/play$/);
+      expect(posts[0].body).toEqual({ result: 'single' });
+      expect(await screen.findByText(/On base: Batter 1 \(1st\)/)).toBeInTheDocument();
     });
-    fireEvent.click(screen.getAllByRole('button', { name: /open game: da beers at oakdale tigers/i })[0]);
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Game details' })).toBeInTheDocument();
+
+    it('asks where runners went when someone is on base, and sends the changes', async () => {
+      window.localStorage.setItem('scoring-style', 'scorebook');
+      window.history.replaceState({}, '', '/games/g1');
+      const on = book([pa(1)], [{ paId: 1, batterId: 'b1', name: 'Batter 1' }, null, null]);
+      const posts = stub(liveGameWith(on), liveGameWith(on));
+      renderApp();
+      fireEvent.click(await screen.findByRole('button', { name: 'Record Double' }));
+      expect(screen.getByRole('group', { name: 'Play details' })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Batter ends' })).toHaveValue('2');
+      expect(screen.getByRole('combobox', { name: 'Batter 1 on 1st' })).toHaveValue('3');
+      fireEvent.change(screen.getByRole('combobox', { name: 'Batter 1 on 1st' }), { target: { value: 'score' } });
+      expect(screen.getByText('1 run score.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Save play' }));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0].body).toMatchObject({ result: 'double', batterTo: 2, moves: [{ from: 1, to: 'score' }], rbi: null, errors: 0 });
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Game details' }));
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Record Single' })).toBeInTheDocument();
+
+    it('opens a play from the scorebook grid to fix it, and can take the last play back', async () => {
+      window.localStorage.setItem('scoring-style', 'scorebook');
+      window.history.replaceState({}, '', '/games/g1');
+      const one = book([pa(1)], [{ paId: 1, batterId: 'b1', name: 'Batter 1' }, null, null]);
+      const posts = stub(liveGameWith(one), liveGameWith(one));
+      renderApp();
+      fireEvent.click(await screen.findByRole('button', { name: /Batter 1, inning 1: Single\. Fix this play/ }));
+      expect(screen.getByRole('combobox', { name: 'Result' })).toHaveValue('single');
+      fireEvent.change(screen.getByRole('combobox', { name: 'Result' }), { target: { value: 'walk' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save play' }));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0].method).toBe('PUT');
+      expect(posts[0].url).toMatch(/\/scorebook\/play\/1$/);
+      expect(posts[0].body).toMatchObject({ result: 'walk', batterTo: 1 });
+      fireEvent.click(await screen.findByRole('button', { name: 'Undo last play' }));
+      await waitFor(() => expect(posts).toHaveLength(2));
+      expect(posts[1].url).toMatch(/\/scorebook\/undo$/);
     });
-    expect(screen.getByText('No plays yet. Tap a result to add it to the log.')).toBeInTheDocument();
-    expect(screen.getAllByText('GP 1 · H 1 · AB 2 · .500').length).toBeGreaterThan(0);
-    expect(screen.getByText('1B 1 · 2B 0 · 3B 0 · HR 0 · K 0 · Out 1')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Record Single' }));
-    await waitFor(() => {
-      expect(screen.getByLabelText('Play by play')).toHaveTextContent('Pat Lead');
+
+    it('shows spectators the scorebook but no buttons', async () => {
+      window.history.replaceState({}, '', '/games/g1');
+      const g = liveGameWith(book([pa(1)], [null, null, null]));
+      g.scoring.canScore = false;
+      stub(g, g);
+      renderApp();
+      expect(await screen.findByRole('region', { name: 'Scorebook' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Batter 1, inning 1: Single')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Record Single' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Fix this play/ })).not.toBeInTheDocument();
     });
-    expect(screen.getByLabelText('Play by play')).toHaveTextContent('Single');
-    expect(screen.getByLabelText('Play by play')).toHaveTextContent('Top 1');
-    expect(screen.getByText('GP 1 · H 2 · AB 3 · .667')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Undo last play' })).toBeEnabled();
   });
 
   it('lets a player record a play on their team’s live game', async () => {
@@ -2146,7 +2192,7 @@ describe('App', () => {
       return calls;
     }
 
-    it('starts on the simple pad with big run buttons, and can switch to detailed', async () => {
+    it('starts on the simple pad with big run buttons, and can switch to the scorebook', async () => {
       window.localStorage.removeItem('scoring-style');
       window.history.replaceState({}, '', '/games/g1');
       const calls = stubGame(liveWith({}), liveWith({ final: true, canScore: false, canReopen: true }));
@@ -2155,7 +2201,7 @@ describe('App', () => {
       expect(screen.queryByRole('button', { name: 'Record Single' })).not.toBeInTheDocument();
       fireEvent.click(addRun);
       await waitFor(() => expect(calls).toContain('inning'));
-      fireEvent.click(screen.getByRole('button', { name: 'Detailed' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Scorebook' }));
       expect(await screen.findByRole('button', { name: 'Record Single' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Add a run for Oakdale Tigers' })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Simple' }));
