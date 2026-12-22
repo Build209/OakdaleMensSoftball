@@ -124,6 +124,7 @@ describe('live scoring: start and final', () => {
     await commish.post(`${L}/games/${gameId}/scorelog/inning`).send({ side: 'away', inning: 1, delta: 1 }).expect(200);
     await flush();
     sent.length = 0;
+    await commish.post(`${L}/games/${gameId}/scorer/release`).expect(200);
 
     const done = await al.post(`${L}/games/${gameId}/scorelog/final`).expect(200);
     expect(done.body.scoring.final).toBe(true);

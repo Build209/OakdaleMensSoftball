@@ -490,6 +490,8 @@ describe('Authorization', () => {
 
     const started = await admin.post(`/api/games/${ownGame.id}/scorelog/start`);
     expect(started.status).toBe(200);
+    // the starter holds the scorebook; hand it off so the other scorer can take a turn
+    await admin.post(`/api/games/${ownGame.id}/scorer/release`).expect(200);
     expect(started.body.scoring.canScore).toBe(true);
 
     const own = await manager.post(`/api/games/${ownGame.id}/result`).send({ homeScore: 3, awayScore: 9 });
@@ -622,6 +624,8 @@ describe('Live game log', () => {
 
     const started = await admin.post(`/api/games/${ownGame.id}/scorelog/start`);
     expect(started.status).toBe(200);
+    // the starter holds the scorebook; hand it off so the other scorer can take a turn
+    await admin.post(`/api/games/${ownGame.id}/scorer/release`).expect(200);
     expect(started.body.scoring.phase).toBe('live');
     expect(started.body.scoring.canStart).toBe(false);
 
@@ -681,6 +685,14 @@ describe('Live game log', () => {
     store.setUserTeam(store.getUserByEmail('score.p@b.com')!.id, TEAM_OWN);
     const playerLogin = await player.post('/api/auth/login').send({ email: 'score.p@b.com', password: 'longenough' });
     expect(playerLogin.status).toBe(200);
+    // a player who has not said they are coming cannot score, even once the manager hands off the book
+    await manager.post(`/api/games/${ownGame.id}/scorer/release`).expect(200);
+    const notComing = await player
+      .post(`/api/games/${ownGame.id}/scorelog/stat`)
+      .send({ side: ownSide, stat: 'runs', delta: 1 });
+    expect(notComing.status).toBe(403);
+    expect(notComing.body.error).toMatch(/said they are coming/i);
+    store.setCheckIn(store.getUserByEmail('score.p@b.com')!.id, ownGame.week, 'in');
     const playerBump = await player
       .post(`/api/games/${ownGame.id}/scorelog/stat`)
       .send({ side: ownSide, stat: 'runs', delta: 1 });
@@ -688,7 +700,7 @@ describe('Live game log', () => {
     expect(playerBump.body.box[ownSide === 'home' ? 'homeRuns' : 'awayRuns']).toBe(3);
   });
 
-  it('lets a player on the team start and score without checking in, and shows the update to everyone', async () => {
+  it('lets a player who is coming start and score, and shows the update to everyone', async () => {
     const { app, store } = makeApp();
     const admin = await loginAs(app, 'admin@oakdale.local', 'admin-password');
     const gen = await admin.post('/api/schedule/generate').send({ startDate: utcToday() });
@@ -704,6 +716,7 @@ describe('Live game log', () => {
     store.setUserTeam(pat.id, TEAM_OWN);
     store.setUserTeam(quinn.id, TEAM_OTHER);
 
+    store.setCheckIn(pat.id, ownGame.week, 'in');
     const player = await loginAs(app, 'live.p@b.com', 'longenough');
     const visitor = await loginAs(app, 'other.p@b.com', 'longenough');
 
@@ -715,6 +728,8 @@ describe('Live game log', () => {
 
     const started = await admin.post(`/api/games/${ownGame.id}/scorelog/start`);
     expect(started.status).toBe(200);
+    // the starter holds the scorebook; hand it off so the other scorer can take a turn
+    await admin.post(`/api/games/${ownGame.id}/scorer/release`).expect(200);
     const liveView = await player.get(`/api/games/${ownGame.id}`);
     expect(liveView.body.scoring.canScore).toBe(true);
 
@@ -748,10 +763,13 @@ describe('Live game log', () => {
     store.registerUser({ email: 'pat@b.com', name: 'Pat', password: 'longenough' });
     const pat = store.getUserByEmail('pat@b.com')!;
     store.setUserTeam(pat.id, TEAM_OWN);
+    store.setCheckIn(pat.id, ownGame.week, 'in');
     const player = await loginAs(app, 'pat@b.com', 'longenough');
 
     const started = await admin.post(`/api/games/${ownGame.id}/scorelog/start`);
     expect(started.status).toBe(200);
+    // the starter holds the scorebook; hand it off so the other scorer can take a turn
+    await admin.post(`/api/games/${ownGame.id}/scorer/release`).expect(200);
 
     const bump = await player
       .post(`/api/games/${ownGame.id}/scorelog/stat`)
@@ -782,6 +800,8 @@ describe('Live game log', () => {
 
     const started = await admin.post(`/api/games/${ownGame.id}/scorelog/start`);
     expect(started.status).toBe(200);
+    // the starter holds the scorebook; hand it off so the other scorer can take a turn
+    await admin.post(`/api/games/${ownGame.id}/scorer/release`).expect(200);
     const live = await manager
       .post(`/api/games/${ownGame.id}/scorelog/stat`)
       .send({ side: 'home', stat: 'hits', delta: 1 });

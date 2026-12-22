@@ -169,6 +169,27 @@ export interface GameScoring {
   canStart: boolean;
   canScore: boolean;
   canReopen?: boolean;
+  /** Who is keeping the book right now (one person at a time). */
+  scorer?: { userId: string; name: string; mine: boolean; idle: boolean } | null;
+  canTake?: boolean;
+  canHandOff?: boolean;
+  /** A player on one of the teams who has not said they are coming, so can only watch. */
+  needsCheckIn?: boolean;
+  canSeeHistory?: boolean;
+  /** Whether this league's scores are kept by the players who are there or by umpires. */
+  by?: 'players' | 'umpires';
+}
+
+export interface ScoringSettings {
+  scoringBy: 'players' | 'umpires';
+  umpires: User[];
+}
+
+export interface GameHistoryEntry {
+  id: number;
+  at: string;
+  name: string;
+  action: string;
 }
 
 export interface Game {
@@ -602,6 +623,12 @@ export const api = {
     request<Game>(`/api/games/${gameId}/scorebook/play/${playId}`, { method: 'PUT', body: JSON.stringify(input) }),
   undoBookPlay: (gameId: string) =>
     request<Game>(`/api/games/${gameId}/scorebook/undo`, { method: 'POST' }),
+  takeBook: (gameId: string) => request<Game>(`/api/games/${gameId}/scorer/take`, { method: 'POST' }),
+  releaseBook: (gameId: string) => request<Game>(`/api/games/${gameId}/scorer/release`, { method: 'POST' }),
+  gameHistory: (gameId: string) => request<{ history: GameHistoryEntry[] }>(`/api/games/${gameId}/history`),
+  getScoringSettings: () => request<ScoringSettings>('/api/scoring-settings'),
+  setScoringSettings: (scoringBy: 'players' | 'umpires', umpireIds: string[]) =>
+    request<ScoringSettings>('/api/scoring-settings', { method: 'PUT', body: JSON.stringify({ scoringBy, umpireIds }) }),
   finalizeGame: (gameId: string) =>
     request<Game>(`/api/games/${gameId}/scorelog/final`, { method: 'POST' }),
   reopenGame: (gameId: string) =>

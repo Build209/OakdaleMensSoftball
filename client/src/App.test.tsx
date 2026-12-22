@@ -888,7 +888,7 @@ describe('App', () => {
           if (url.includes('/api/theme')) return jsonOk(theme);
           if (url.includes('/api/landing')) return jsonOk(landing);
           if (url.includes('/api/standings')) return jsonOk(standings);
-          if (url.includes('/scorebook/') && init?.method) {
+          if ((url.includes('/scorebook/') || url.includes('/scorer/')) && init?.method) {
             posts.push({ url, method: init.method, body: init.body ? JSON.parse(String(init.body)) : null });
             return jsonOk(after);
           }
@@ -995,6 +995,37 @@ describe('App', () => {
       stub(g, g);
       renderApp();
       expect(await screen.findByLabelText('Batter 1, inning 1: Grounded out, shortstop to first base')).toBeInTheDocument();
+    });
+
+    it('shows who has the scorebook, lets a manager take it, and explains why someone can only watch', async () => {
+      window.history.replaceState({}, '', '/games/g1');
+      const g = liveGameWith(book([], [null, null, null]));
+      g.scoring.canScore = false;
+      Object.assign(g.scoring, { scorer: { userId: 'u9', name: 'Al', mine: false, idle: false }, canTake: true });
+      const posts = stub(g, g);
+      renderApp();
+      expect(await screen.findByText('Al is keeping score.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Record Single' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Take the scorebook' }));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0].url).toMatch(/\/scorer\/take$/);
+    });
+
+    it('tells a player who is not coming how to join in, and says umpires keep score in an umpire league', async () => {
+      window.history.replaceState({}, '', '/games/g1');
+      const g = liveGameWith(book([], [null, null, null]));
+      g.scoring.canScore = false;
+      Object.assign(g.scoring, { needsCheckIn: true });
+      stub(g, g);
+      const { unmount } = renderApp();
+      expect(await screen.findByText(/Only players who said they are coming/)).toBeInTheDocument();
+      unmount();
+      const u = liveGameWith(book([], [null, null, null]));
+      u.scoring.canScore = false;
+      Object.assign(u.scoring, { by: 'umpires' });
+      stub(u, u);
+      renderApp();
+      expect(await screen.findByText('Umpires keep score in this league.')).toBeInTheDocument();
     });
 
     it('shows spectators the scorebook but no buttons', async () => {

@@ -857,6 +857,7 @@ export class LeagueStore {
     this.ensureFaInvitesTable();
     this.ensurePlateAppearancesTable();
     this.ensureGameEventsTable();
+    this.ensureScorerTables();
     if (sqlitePath) this.importLegacyJsonIfNeeded(sqlitePath);
     if (options.blankLeagueName && this.countTeams() === 0 && !this.getCustomLeagueName()) {
       this.seedBlankLeague(options.blankLeagueName);
@@ -1317,6 +1318,55 @@ export class LeagueStore {
     return n;
   }
 
+  // ---- Who keeps score in this league: the players who are there, or umpires the commissioner names ----
+
+  getScoringBy(): 'players' | 'umpires' {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'scoringBy'").get() as { value: string } | undefined;
+    return row?.value === 'umpires' ? 'umpires' : 'players';
+  }
+
+  getUmpireIds(): string[] {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'umpires'").get() as { value: string } | undefined;
+    try {
+      const parsed = JSON.parse(row?.value ?? '[]') as unknown;
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  isUmpire(userId: string): boolean {
+    return this.getUmpireIds().includes(userId);
+  }
+
+  setScoringSettings(scoringBy: unknown, umpireIds: unknown): { scoringBy: 'players' | 'umpires'; umpires: PublicUser[] } {
+    if (scoringBy !== 'players' && scoringBy !== 'umpires') throw new Error('Scoring is kept by players or by umpires');
+    if (!Array.isArray(umpireIds) || umpireIds.some((id) => typeof id !== 'string')) {
+      throw new Error('umpireIds must be a list of account ids');
+    }
+    const ids = Array.from(new Set(umpireIds as string[]));
+    for (const id of ids) {
+      const user = this.getUserById(id);
+      if (!user) throw new Error('One of the umpires does not have an account in this league');
+      if (user.role === 'admin') throw new Error('The commissioner can always keep score, so they do not need to be an umpire');
+    }
+    if (scoringBy === 'umpires' && ids.length === 0) throw new Error('Add at least one umpire first, or the games would have nobody to keep score');
+    const put = this.db.prepare(
+      "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    );
+    put.run('scoringBy', scoringBy);
+    put.run('umpires', JSON.stringify(ids));
+    return this.getScoringSettings();
+  }
+
+  getScoringSettings(): { scoringBy: 'players' | 'umpires'; umpires: PublicUser[] } {
+    const umpires = this.getUmpireIds()
+      .map((id) => this.getUserById(id))
+      .filter((u): u is User => Boolean(u))
+      .map(toPublicUser);
+    return { scoringBy: this.getScoringBy(), umpires };
+  }
+
   getRules(): string {
     const row = this.db.prepare("SELECT value FROM settings WHERE key = 'rules'").get() as
       | { value: string }
@@ -1536,6 +1586,8 @@ export class LeagueStore {
     const tx = this.db.transaction(() => {
       this.db.prepare('DELETE FROM game_plate_appearances').run();
       this.db.prepare('DELETE FROM game_events').run();
+      this.db.prepare('DELETE FROM game_scorers').run();
+      this.db.prepare('DELETE FROM game_audit').run();
       this.db.prepare('DELETE FROM game_logs').run();
       this.db.prepare('DELETE FROM game_lineups').run();
       this.db.prepare('DELETE FROM games').run();
@@ -2265,6 +2317,76 @@ export class LeagueStore {
     return this.getGame(gameId)!;
   }
 
+  // ---- Who is keeping the book, and a record of what they did ----
+
+  private ensureScorerTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS game_scorers (
+        gameId TEXT PRIMARY KEY,
+        userId TEXT NOT NULL,
+        name TEXT NOT NULL,
+        takenAt TEXT NOT NULL,
+        lastActionAt TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS game_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        gameId TEXT NOT NULL,
+        at TEXT NOT NULL,
+        userId TEXT,
+        name TEXT NOT NULL,
+        action TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_game ON game_audit (gameId);
+    `);
+  }
+
+  getScorer(gameId: string): { userId: string; name: string; takenAt: string; lastActionAt: string } | null {
+    const row = this.db.prepare('SELECT userId, name, takenAt, lastActionAt FROM game_scorers WHERE gameId = ?').get(gameId) as
+      | { userId: string; name: string; takenAt: string; lastActionAt: string }
+      | undefined;
+    return row ?? null;
+  }
+
+  /** Puts the book in this person's hands (replacing whoever had it). */
+  setScorer(gameId: string, userId: string, name: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO game_scorers (gameId, userId, name, takenAt, lastActionAt) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(gameId) DO UPDATE SET userId = excluded.userId, name = excluded.name,
+           takenAt = excluded.takenAt, lastActionAt = excluded.lastActionAt`,
+      )
+      .run(gameId, userId, name, now, now);
+  }
+
+  touchScorer(gameId: string): void {
+    this.db.prepare('UPDATE game_scorers SET lastActionAt = ? WHERE gameId = ?').run(new Date().toISOString(), gameId);
+  }
+
+  clearScorer(gameId: string): void {
+    this.db.prepare('DELETE FROM game_scorers WHERE gameId = ?').run(gameId);
+  }
+
+  addAudit(gameId: string, user: { id: string; name: string }, action: string): void {
+    this.db
+      .prepare('INSERT INTO game_audit (gameId, at, userId, name, action) VALUES (?, ?, ?, ?, ?)')
+      .run(gameId, new Date().toISOString(), user.id, user.name, action.slice(0, 300));
+  }
+
+  listAudit(gameId: string): Array<{ id: number; at: string; name: string; action: string }> {
+    return this.db
+      .prepare('SELECT id, at, name, action FROM game_audit WHERE gameId = ? ORDER BY id DESC LIMIT 500')
+      .all(gameId) as Array<{ id: number; at: string; name: string; action: string }>;
+  }
+
+  /** True when this person told the league they are coming to the games that week. */
+  isCheckedIn(userId: string, week: number): boolean {
+    const row = this.db.prepare("SELECT 1 AS ok FROM check_ins WHERE userId = ? AND week = ? AND status = 'in'").get(userId, week) as
+      | { ok: number }
+      | undefined;
+    return Boolean(row);
+  }
+
   private ensureGameEventsTable(): void {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS game_events (
@@ -2801,6 +2923,8 @@ export class LeagueStore {
   private removeGameRows(gameId: string): void {
     this.db.prepare('DELETE FROM game_plate_appearances WHERE gameId = ?').run(gameId);
     this.db.prepare('DELETE FROM game_events WHERE gameId = ?').run(gameId);
+    this.db.prepare('DELETE FROM game_scorers WHERE gameId = ?').run(gameId);
+    this.db.prepare('DELETE FROM game_audit WHERE gameId = ?').run(gameId);
     this.db.prepare('DELETE FROM game_logs WHERE gameId = ?').run(gameId);
     this.db.prepare('DELETE FROM game_lineups WHERE gameId = ?').run(gameId);
     this.db.prepare('DELETE FROM fa_invites WHERE gameId = ?').run(gameId);
@@ -4321,6 +4445,8 @@ export class LeagueStore {
       this.db.prepare('UPDATE games SET homeScore = NULL, awayScore = NULL, played = 0').run();
       this.db.prepare('DELETE FROM game_plate_appearances').run();
       this.db.prepare('DELETE FROM game_events').run();
+      this.db.prepare('DELETE FROM game_scorers').run();
+      this.db.prepare('DELETE FROM game_audit').run();
       this.db.prepare('DELETE FROM game_logs').run();
       this.db.prepare('DELETE FROM game_lineups').run();
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, type Game, type ManagerAuthorization, type Notice, type Team, type TeamMember } from './api';
+import { api, type Game, type ManagerAuthorization, type Notice, type Team, type TeamMember, type User } from './api';
 import { useAuth } from './auth';
 import { fileToLogoDataUrl } from './image';
 import { enablePush, forgetThisDevice, getPushStatus, type PushStatus } from './push';
@@ -1158,6 +1158,117 @@ export function FieldAddressPanel() {
       {message && <p className="message">{message}</p>}
       {error && <p className="error">{error}</p>}
     </form>
+  );
+}
+
+/** Who keeps score in this league: the players who are at the game, or umpires the commissioner names. */
+export function ScoringSettingsPanel() {
+  const [by, setBy] = useState<'players' | 'umpires'>('players');
+  const [umpires, setUmpires] = useState<User[]>([]);
+  const [people, setPeople] = useState<User[]>([]);
+  const [pick, setPick] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([api.getScoringSettings(), api.listUsers()])
+      .then(([settings, users]) => {
+        setBy(settings?.scoringBy === 'umpires' ? 'umpires' : 'players');
+        setUmpires(Array.isArray(settings?.umpires) ? settings.umpires : []);
+        setPeople(Array.isArray(users) ? users.filter((u) => u.role !== 'admin') : []);
+      })
+      .catch(() => undefined)
+      .finally(() => setLoaded(true));
+  }, []);
+
+  async function save(nextBy: 'players' | 'umpires', nextUmpires: User[]) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const saved = await api.setScoringSettings(nextBy, nextUmpires.map((u) => u.id));
+      setBy(saved.scoringBy);
+      setUmpires(saved.umpires);
+      setMessage(saved.scoringBy === 'umpires' ? 'Umpires will keep score.' : 'Players who are there will keep score.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const available = people.filter((p) => !umpires.some((u) => u.id === p.id));
+
+  return (
+    <section className="field-address-panel" id="setup-scoring" aria-label="Who keeps score">
+      <h3>Who keeps score</h3>
+      <p className="theme-help">
+        Pick how games are scored. One person keeps the book at a time, and everyone else follows along live.
+      </p>
+      <label className="radio-row">
+        <input type="radio" name="scoring-by" checked={by === 'players'} disabled={busy || !loaded} onChange={() => save('players', umpires)} />
+        <span>
+          Players. Anyone on either team who said they are coming (and the two managers) can keep score.
+        </span>
+      </label>
+      <label className="radio-row">
+        <input
+          type="radio"
+          name="scoring-by"
+          checked={by === 'umpires'}
+          disabled={busy || !loaded || umpires.length === 0}
+          onChange={() => save('umpires', umpires)}
+        />
+        <span>Umpires. Only the umpires you add below can keep score. Players and managers watch.</span>
+      </label>
+      <h4>Umpires</h4>
+      {umpires.length === 0 ? (
+        <p className="theme-help">No umpires yet. They need an account in your league first: have them sign up, then add them here.</p>
+      ) : (
+        <ul className="umpire-list">
+          {umpires.map((u) => (
+            <li key={u.id}>
+              <span>{u.name}</span>
+              <button
+                type="button"
+                className="link-btn"
+                disabled={busy || (by === 'umpires' && umpires.length === 1)}
+                aria-label={`Remove ${u.name} as an umpire`}
+                onClick={() => save(by, umpires.filter((x) => x.id !== u.id))}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="umpire-add">
+        <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Add an umpire">
+          <option value="">Add an umpire…</option>
+          {available.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({p.email})
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="primary-btn"
+          disabled={busy || !pick}
+          onClick={() => {
+            const who = people.find((p) => p.id === pick);
+            if (who) save(by, [...umpires, who]);
+            setPick('');
+          }}
+        >
+          Add
+        </button>
+      </div>
+      {message && <p className="message">{message}</p>}
+      {error && <p className="error">{error}</p>}
+    </section>
   );
 }
 

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ScorebookGrid, ScorebookPad } from './Scorebook';
 import { api, MANAGERS_PER_TEAM, SKILL_LEVEL_LABELS, SKILL_LEVELS, TEAM_ROSTER_SPOTS, WAIVER_STATUS_LABELS, type CurrentWeek, type FaInvite, type JoinRequest, type Game, type GameBoxScore, type GameLineup, type GamePlay, type InningHalf, type Landing, type LineupPlayer, type MailStatus, type ManagerAuthorization, type Player, type PlayerAccount, type PlayerBattingLine, type PlayerStatsSheetStatus, type PublicPlayerProfile, type Role, type ScorebookPa, type ScoreSide, type ScoringPhase, type SkillLevel, type StandingRow, type Team, type TeamAttendance, type TeamBoard, type TeamBoardRow, type TeamMember, type TeamMessage, type TeamManagerSummary, type TeamWeekGame, type TestDataClearResult, type TestDataGenerateResult, type Theme, type ThemeId, type User, type WaiverStatus } from './api';
 import { useAuth } from './auth';
-import { FieldAddressPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, PhoneAlerts, ScheduleTools, SetupChecklist, WeekTurnoutCard, WhereWePlayCard } from './CommissionerTools';
+import { FieldAddressPanel, ScoringSettingsPanel, LeagueLogoPanel, LeagueSetupPanel, NoticeComposer, NoticeFeed, PhoneAlerts, ScheduleTools, SetupChecklist, WeekTurnoutCard, WhereWePlayCard } from './CommissionerTools';
 import LeagueAvatar from './LeagueAvatar';
 import { fileToBannerDataUrl, fileToSquareDataUrl, fileToWaiverDataUrl } from './image';
 import { applyTheme } from './theme';
@@ -2329,6 +2329,7 @@ function LiveScoreboard({
           onEditDone={() => setEditingPa(null)}
         />
       )}
+      <BookKeeperBar game={game} busy={busy} onRun={(action, ok) => run(action, ok)} />
       {game.scorebook && (
         <ScorebookGrid game={game} book={game.scorebook} onEdit={canScore ? (pa) => setEditingPa(pa) : undefined} />
       )}
@@ -2359,12 +2360,84 @@ function LiveScoreboard({
         </button>
       )}
       {!canScore && !canStart && phase === 'upcoming' && (
-        <p className="scoreboard-note">Players on either team can start the game and keep score from 2 hours before first pitch through 24 hours after.</p>
+        <p className="scoreboard-note">
+          {scoring?.by === 'umpires'
+            ? 'Umpires keep score in this league. You can follow along live here.'
+            : 'Players on either team who are coming can start the game and keep score from 2 hours before first pitch through 24 hours after.'}
+        </p>
       )}
+      {scoring?.canSeeHistory && <GameHistory gameId={game.id} refreshKey={`${game.scorebook?.pas.length ?? 0}-${game.homeScore}-${game.awayScore}-${scoring?.scorer?.userId ?? ''}`} />}
     </div>
   );
 
   return dugout ? createPortal(board, document.body) : board;
+}
+
+/** Who has the scorebook right now, with the buttons to take it, hand it off, or why you can only watch. */
+function BookKeeperBar({
+  game,
+  busy,
+  onRun,
+}: {
+  game: Game;
+  busy: boolean;
+  onRun: (action: () => Promise<Game>, ok?: string) => void;
+}) {
+  const scoring = game.scoring;
+  if (!scoring || !scoring.liveStartedAt || isFinalGame(game)) return null;
+  const scorer = scoring.scorer ?? null;
+  let text: string | null = null;
+  if (scorer?.mine) text = 'You are keeping score.';
+  else if (scorer) text = `${scorer.name} is keeping score${scorer.idle ? ' (quiet for a while)' : ''}.`;
+  else if (scoring.needsCheckIn) {
+    text = 'Only players who said they are coming can keep score. Tap "I\'m going" for this week to join in.';
+  } else if (scoring.by === 'umpires' && !scoring.canScore) text = 'Umpires keep score in this league.';
+  if (!text && !scoring.canTake && !scoring.canHandOff) return null;
+  return (
+    <div className="book-keeper" role="status">
+      {text && <p>{text}</p>}
+      {scoring.canTake && (
+        <button type="button" className="simple-btn simple-plus" disabled={busy} onClick={() => onRun(() => api.takeBook(game.id), 'You have the scorebook.')}>
+          Take the scorebook
+        </button>
+      )}
+      {scoring.canHandOff && (
+        <button type="button" className="simple-btn simple-minus" disabled={busy} onClick={() => onRun(() => api.releaseBook(game.id), 'Scorebook handed off.')}>
+          {scorer?.mine ? 'Hand off the scorebook' : 'Take it away'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Who did what, for the commissioner and the two managers. */
+function GameHistory({ gameId, refreshKey }: { gameId: string; refreshKey: string }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<Array<{ id: number; at: string; name: string; action: string }> | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    api
+      .gameHistory(gameId)
+      .then((r) => alive && setRows(r.history))
+      .catch(() => alive && setRows([]));
+    return () => {
+      alive = false;
+    };
+  }, [open, gameId, refreshKey]);
+  return (
+    <details className="game-history" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>Who scored what</summary>
+      {rows && rows.length === 0 && <p>Nothing yet.</p>}
+      <ul>
+        {rows?.map((r) => (
+          <li key={r.id}>
+            <time dateTime={r.at}>{new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time> <strong>{r.name}</strong> {r.action}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 }
 
 const SCORING_STYLE_KEY = 'scoring-style';
@@ -4754,6 +4827,8 @@ function Admin() {
       </div>
 
       <FieldAddressPanel />
+
+      <ScoringSettingsPanel />
 
       <LeagueLogoPanel />
 

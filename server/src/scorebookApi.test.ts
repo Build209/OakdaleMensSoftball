@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LeagueRegistry } from './leagues.js';
 import { createPlatformApp } from './platform.js';
 import type { PushPayload, PushResult, PushService, PushSubscriptionInput } from './push.js';
@@ -96,7 +96,12 @@ async function ready(push: PushService) {
       .send({ date: todayPacific(), time: '12:00 AM', field: 'Field 1', location: 'Park', week: 1, homeTeamId: a, awayTeamId: b })
       .expect(201)
   ).body as { id: string };
-  return { commish, al, bo, fa, devices, gameId: game.id };
+  const signUpPlayer = async (email: string, name: string, team: string | null) => {
+    const created = await signUp(email, name);
+    if (team) await commish.post(`${L}/users/${created.id}/team`).send({ teamId: team }).expect(200);
+    return { id: created.id, agent: await login(email, 'password-123') };
+  };
+  return { commish, al, bo, fa, devices, gameId: game.id, teamA: a, teamB: b, signUpPlayer };
 }
 
 
@@ -232,6 +237,7 @@ describe('scorebook', () => {
     const { commish, al, fa, gameId } = await ready(service);
     expect((await commish.post(`${B(gameId)}/play`).send({ result: 'single' })).status).toBe(409);
     await commish.post(`${L}/games/${gameId}/scorelog/start`).expect(200);
+    await commish.post(`${L}/games/${gameId}/scorer/release`).expect(200);
     expect((await fa.post(`${B(gameId)}/play`).send({ result: 'single' })).status).toBe(403);
     await al.post(`${B(gameId)}/play`).send({ result: 'single' }).expect(200);
     await al.post(`${L}/games/${gameId}/scorelog/final`).expect(200);
@@ -239,5 +245,88 @@ describe('scorebook', () => {
     expect((await al.post(`${B(gameId)}/undo`)).status).toBe(409);
     await al.post(`${L}/games/${gameId}/scorelog/reopen`).expect(200);
     await al.post(`${B(gameId)}/undo`).expect(200);
+  });
+});
+
+describe('who keeps the book', () => {
+  it('lets one person keep score at a time, and managers can take it over', async () => {
+    const { service } = fakePush();
+    const { al, bo, gameId } = await ready(service);
+    const started = await al.post(`${L}/games/${gameId}/scorelog/start`).expect(200);
+    expect(started.body.scoring.scorer).toMatchObject({ name: 'Al', mine: true });
+    expect(started.body.scoring.canScore).toBe(true);
+    const seen = (await bo.get(`${L}/games/${gameId}`).expect(200)).body;
+    expect(seen.scoring.canScore).toBe(false);
+    expect(seen.scoring.canTake).toBe(true);
+    const blocked = await bo.post(`${B(gameId)}/play`).send({ result: 'single' });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error).toMatch(/Al is keeping score/);
+    const taken = await bo.post(`${L}/games/${gameId}/scorer/take`).expect(200);
+    expect(taken.body.scoring.scorer).toMatchObject({ name: 'Bo', mine: true });
+    await bo.post(`${B(gameId)}/play`).send({ result: 'single' }).expect(200);
+    expect((await al.post(`${B(gameId)}/play`).send({ result: 'single' })).status).toBe(409);
+    await bo.post(`${L}/games/${gameId}/scorer/release`).expect(200);
+    await al.post(`${B(gameId)}/play`).send({ result: 'single' }).expect(200);
+  });
+
+  it('only lets players who said they are coming keep score, and lets them take an idle book', async () => {
+    const { service } = fakePush();
+    const { al, gameId, teamA, signUpPlayer } = await ready(service);
+    const pat = await signUpPlayer('pat@example.com', 'Pat', teamA);
+    const denied = await pat.agent.post(`${L}/games/${gameId}/scorer/take`);
+    expect(denied.status).toBe(403);
+    expect(denied.body.error).toMatch(/said they are coming/);
+    expect((await pat.agent.get(`${L}/games/${gameId}`)).body.scoring.needsCheckIn).toBe(true);
+    await pat.agent.post(`${L}/checkin`).send({ week: 1, status: 'in' }).expect(200);
+    await al.post(`${L}/games/${gameId}/scorelog/start`).expect(200);
+    const tooSoon = await pat.agent.post(`${L}/games/${gameId}/scorer/take`);
+    expect(tooSoon.status).toBe(409);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60 * 1000 });
+    try {
+      const idle = (await pat.agent.get(`${L}/games/${gameId}`)).body;
+      expect(idle.scoring.scorer.idle).toBe(true);
+      expect(idle.scoring.canTake).toBe(true);
+      const took = await pat.agent.post(`${L}/games/${gameId}/scorer/take`).expect(200);
+      expect(took.body.scoring.scorer.name).toBe('Pat');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a record of who did what that only the managers and commissioner can read', async () => {
+    const { commish, al, bo, gameId, teamA, signUpPlayer } = await ready(fakePush().service);
+    const pat = await signUpPlayer('pat@example.com', 'Pat', teamA);
+    await al.post(`${L}/games/${gameId}/scorelog/start`).expect(200);
+    await al.post(`${B(gameId)}/play`).send({ result: 'out', fielders: [6, 3] }).expect(200);
+    await al.post(`${B(gameId)}/undo`).expect(200);
+    const log = (await bo.get(`${L}/games/${gameId}/history`).expect(200)).body.history as Array<{ name: string; action: string }>;
+    expect(log.map((e) => `${e.name}: ${e.action}`)).toEqual([
+      'Al: Took back: Bo, Grounded out, shortstop to first base',
+      'Al: Recorded: Bo, Grounded out, shortstop to first base',
+      'Al: Started the game and took the scorebook',
+    ]);
+    await commish.get(`${L}/games/${gameId}/history`).expect(200);
+    await pat.agent.get(`${L}/games/${gameId}/history`).expect(403);
+  });
+
+  it('lets the commissioner switch the league to umpires, who then keep score instead of the teams', async () => {
+    const { commish, al, fa, gameId, signUpPlayer } = await ready(fakePush().service);
+    const ump = await signUpPlayer('ump@example.com', 'Ump', null);
+    expect((await al.get(`${L}/scoring-settings`)).status).toBe(403);
+    expect((await commish.put(`${L}/scoring-settings`).send({ scoringBy: 'umpires', umpireIds: [] })).status).toBe(400);
+    const set = await commish.put(`${L}/scoring-settings`).send({ scoringBy: 'umpires', umpireIds: [ump.id] }).expect(200);
+    expect(set.body).toMatchObject({ scoringBy: 'umpires' });
+    expect(set.body.umpires.map((u: { name: string }) => u.name)).toEqual(['Ump']);
+    const blocked = await al.post(`${L}/games/${gameId}/scorelog/start`);
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error).toMatch(/umpires keep score/);
+    expect((await fa.post(`${L}/games/${gameId}/scorelog/start`)).status).toBe(403);
+    const view = (await al.get(`${L}/games/${gameId}`)).body;
+    expect(view.scoring).toMatchObject({ by: 'umpires', canScore: false, needsCheckIn: false });
+    await ump.agent.post(`${L}/games/${gameId}/scorelog/start`).expect(200);
+    await ump.agent.post(`${B(gameId)}/play`).send({ result: 'homer' }).expect(200);
+    expect((await al.post(`${B(gameId)}/play`).send({ result: 'single' })).status).toBe(403);
+    await commish.put(`${L}/scoring-settings`).send({ scoringBy: 'players', umpireIds: [ump.id] }).expect(200);
+    expect((await ump.agent.post(`${B(gameId)}/play`).send({ result: 'single' })).status).toBe(403);
   });
 });

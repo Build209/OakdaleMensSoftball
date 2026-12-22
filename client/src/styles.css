@@ -4427,3 +4427,17 @@ body {
 .fielder-row small { font-size: 12px; opacity: 0.8; }
 .fielder-chain { margin: 0; min-height: 24px; }
 .link-btn { background: none; border: 0; color: inherit; text-decoration: underline; padding: 8px 6px; min-height: 44px; font-size: 16px; }
+
+/* Who keeps the book */
+.book-keeper { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; }
+.book-keeper p { margin: 0; flex: 1 1 200px; font-weight: 600; }
+.game-history { margin: 12px 0; }
+.game-history summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.game-history ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 16px; }
+.game-history time { opacity: 0.7; margin-right: 4px; }
+.radio-row { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; }
+.radio-row input { width: 24px; height: 24px; margin-top: 2px; flex: none; }
+.umpire-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.umpire-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.umpire-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.umpire-add select { flex: 1 1 200px; min-height: 44px; font-size: 16px; }
