@@ -3990,3 +3990,101 @@ body {
   opacity: 0.7;
   font-size: 0.85em;
 }
+
+/* ---- Phone and tablet touch comfort ------------------------------------------------
+   The app is used with a thumb: tap targets are at least 44px, and form fields are 16px so
+   iPhones do not zoom into them. Applies to touch screens and to anything narrower than a laptop. */
+@media (pointer: coarse), (max-width: 1100px) {
+  button,
+  [role='button'],
+  select,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+  textarea {
+    min-height: 44px;
+  }
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  button,
+  a,
+  [role='button'],
+  label {
+    touch-action: manipulation;
+  }
+  .link-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 0.4rem;
+  }
+  .checkbox-row,
+  label.checkbox-row {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 22px;
+    height: 22px;
+  }
+  .chat-icon-btn,
+  .header-avatar,
+  button[aria-label='Edit profile'],
+  button[aria-label='Team chat'] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Checklist steps: the action sits left, under its mark, not centered. */
+.setup-checklist .link-btn {
+  margin-left: 0;
+  padding-left: 0;
+  text-align: left;
+  justify-content: flex-start;
+  align-self: flex-start;
+}
+
+@media (pointer: coarse), (max-width: 1100px) {
+  button {
+    min-width: 44px;
+  }
+  .switch-league a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.5rem;
+  }
+  input[type='color'] {
+    min-height: 44px;
+    min-width: 56px;
+  }
+  /* The circle lines up with the middle of its 44px action, not the top of the row. */
+  .setup-checklist li:not(.done) .setup-mark {
+    margin-top: 0.65rem;
+  }
+  .setup-checklist li > span:last-child .link-btn {
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+  }
+}
+
+.setup-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.setup-checklist small.muted-copy {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+.setup-checklist .setup-line,
+.setup-checklist .setup-line .link-btn {
+  font-size: 1rem;
+  line-height: 1.3;
+}

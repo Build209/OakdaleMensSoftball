@@ -1355,19 +1355,21 @@ export function SetupChecklist({ refresh = 0 }: { refresh?: number }) {
               {item.done ? '✓' : '○'}
             </span>
             <span>
-              {item.target && !item.done ? (
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => document.getElementById(item.target!)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                >
-                  {item.label}
-                </button>
-              ) : (
-                item.label
-              )}
-              {item.optional ? ' (optional)' : ''}
-              {item.done && <span className="visually-hidden"> (done)</span>}
+              <span className="setup-line">
+                {item.target && !item.done ? (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => document.getElementById(item.target!)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  >
+                    {item.label}
+                  </button>
+                ) : (
+                  item.label
+                )}
+                {item.optional ? ' (optional)' : ''}
+                {item.done && <span className="visually-hidden"> (done)</span>}
+              </span>
               {!item.done && <small className="muted-copy">{item.hint}</small>}
             </span>
           </li>
