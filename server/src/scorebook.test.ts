@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeInput, defaultMoves, replay, ScorebookError } from './scorebook.js';
+import { completeInput, defaultMoves, describePlay, replay, ScorebookError } from './scorebook.js';
 import type { BookEvent, BookPlayInput } from './scorebook.js';
 
 const TEAMS = { away: 'A', home: 'H' };
@@ -175,5 +175,25 @@ describe('scorebook rules', () => {
     // The first play was changed so the half-inning no longer ends after three outs.
     const edited = events.map((e) => (e.id === 1 ? { ...e, result: 'single' as const, batterTo: 1 as const, moves: [] } : e));
     expect(() => replay(edited, TEAMS)).toThrow(/other team/);
+  });
+});
+
+describe('plain-words plays', () => {
+  it('turns fielders into scorebook shorthand and plain words', () => {
+    expect(describePlay('out', [6, 3], 'ground')).toEqual({ notation: '6-3', text: 'Grounded out, shortstop to first base' });
+    expect(describePlay('out', [4, 6, 3], null).notation).toBe('4-6-3');
+    expect(describePlay('out', [3], null)).toEqual({ notation: '3U', text: 'Grounded out, first base unassisted' });
+    expect(describePlay('out', [8], null)).toEqual({ notation: 'F8', text: 'Flew out to center field' });
+    expect(describePlay('out', [5], 'line')).toEqual({ notation: 'L5', text: 'Lined out to third base' });
+    expect(describePlay('out', [], null)).toEqual({ notation: 'Out', text: 'Out' });
+    expect(describePlay('double_play', [6, 4, 3], null).text).toBe('Double play, shortstop to second base to first base');
+    expect(describePlay('single', [7], null)).toEqual({ notation: '1B', text: 'Single to left field' });
+    expect(describePlay('strikeout', [], null)).toEqual({ notation: 'K', text: 'Struck out' });
+  });
+
+  it('rejects bad positions and ignores fielders on a walk', () => {
+    expect(() => completeInput({ result: 'out', fielders: [0] }, [null, null, null])).toThrow(ScorebookError);
+    expect(() => completeInput({ result: 'out', fielders: [6], ball: 'bunt' as never }, [null, null, null])).toThrow(ScorebookError);
+    expect(completeInput({ result: 'walk', fielders: [6] }, [null, null, null]).fielders).toEqual([]);
   });
 });

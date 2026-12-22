@@ -4411,3 +4411,19 @@ body {
   margin: 0.5rem 0 0;
   font-weight: 600;
 }
+
+/* Who made the play: a tappable field and a list of positions */
+.fielder-picker { display: grid; gap: 8px; margin: 8px 0; }
+.fielder-prompt { margin: 0; font-weight: 600; }
+.fielder-field { position: relative; width: 100%; max-width: 360px; aspect-ratio: 1 / 1; margin: 0 auto; }
+.fielder-field-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fielder-grass { fill: #cfe8c6; stroke: #8db783; }
+.fielder-dirt { fill: #ead7b0; }
+.fielder-spot { position: absolute; transform: translate(-50%, -50%); min-width: 48px; min-height: 48px; border-radius: 999px; border: 2px solid #2d5a2a; background: #fff; color: #1b1b1b; font-weight: 700; font-size: 16px; padding: 2px 6px; display: grid; place-items: center; line-height: 1.05; }
+.fielder-spot small { font-size: 11px; font-weight: 500; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fielder-spot.is-on, .fielder-row.is-on { background: #2d5a2a; color: #fff; }
+.fielder-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.fielder-row { width: 100%; min-height: 48px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; text-align: left; border: 1px solid #8a8a8a; border-radius: 8px; background: #fff; color: #1b1b1b; padding: 4px 10px; font-size: 16px; }
+.fielder-row small { font-size: 12px; opacity: 0.8; }
+.fielder-chain { margin: 0; min-height: 24px; }
+.link-btn { background: none; border: 0; color: inherit; text-decoration: underline; padding: 8px 6px; min-height: 44px; font-size: 16px; }

@@ -1375,6 +1375,8 @@ export function createApp(store: LeagueStore, options: AppOptions = {}): Express
       moves: b.moves as BookPlayInput['moves'],
       rbi: b.rbi as BookPlayInput['rbi'],
       errors: b.errors as BookPlayInput['errors'],
+      fielders: b.fielders as BookPlayInput['fielders'],
+      ball: b.ball as BookPlayInput['ball'],
     };
   }
 

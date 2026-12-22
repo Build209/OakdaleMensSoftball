@@ -134,6 +134,32 @@ describe('scorebook', () => {
     expect(state.plays.map((p: { result: string }) => p.result)).toEqual(['single', 'double', 'homer', 'out', 'strikeout', 'out']);
   });
 
+  it('keeps who made the play, writes it in scorebook shorthand and plain words, and lets it be fixed', async () => {
+    const { commish, gameId } = await started();
+    const a = await commish.post(`${B(gameId)}/play`).send({ result: 'out', fielders: [6, 3] }).expect(200);
+    expect(a.body.scorebook.pas[0]).toMatchObject({ fielders: [6, 3], notation: '6-3', text: 'Grounded out, shortstop to first base' });
+    const b = await commish.post(`${B(gameId)}/play`).send({ result: 'out', fielders: [8], ball: 'fly' }).expect(200);
+    expect(b.body.scorebook.pas[1]).toMatchObject({ notation: 'F8', text: 'Flew out to center field' });
+    const c = await commish.post(`${B(gameId)}/play`).send({ result: 'error', fielders: [5] }).expect(200);
+    expect(c.body.scorebook.pas[2]).toMatchObject({ notation: 'E5', text: 'Reached on an error by the third base' });
+    const fixed = await commish
+      .put(`${B(gameId)}/play/${a.body.scorebook.pas[0].id}`)
+      .send({ result: 'out', fielders: [4, 3] })
+      .expect(200);
+    expect(fixed.body.scorebook.pas[0].notation).toBe('4-3');
+    const nothing = await commish.post(`${B(gameId)}/play`).send({ result: 'out' }).expect(200);
+    expect(nothing.body.scorebook.pas[3]).toMatchObject({ fielders: [], notation: 'Out' });
+  });
+
+  it('refuses positions that do not exist', async () => {
+    const { commish, gameId } = await started();
+    await commish.post(`${B(gameId)}/play`).send({ result: 'out', fielders: [11] }).expect(400);
+    await commish.post(`${B(gameId)}/play`).send({ result: 'out', fielders: [1, 2, 3, 4, 5, 6] }).expect(400);
+    await commish.post(`${B(gameId)}/play`).send({ result: 'out', fielders: [6], ball: 'bunt' }).expect(400);
+    const ok = await commish.post(`${B(gameId)}/play`).send({ result: 'strikeout', fielders: [2] }).expect(200);
+    expect(ok.body.scorebook.pas[0].fielders).toEqual([]);
+  });
+
   it('lets a scorer fix an earlier play and keeps everything after it consistent', async () => {
     const { commish, gameId } = await started();
     await commish.post(`${B(gameId)}/play`).send({ result: 'single' }).expect(200);

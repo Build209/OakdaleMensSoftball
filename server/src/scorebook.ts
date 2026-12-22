@@ -28,6 +28,24 @@ export interface RunnerMove {
   to: Dest;
 }
 
+export type BallType = 'ground' | 'fly' | 'line';
+export const BALL_TYPES: readonly BallType[] = ['ground', 'fly', 'line'];
+
+/** 1 pitcher, 2 catcher, 3 first base, 4 second base, 5 third base, 6 shortstop, 7 left field, 8 center field, 9 right field, 10 extra fielder. */
+export const POSITION_NAMES: Record<number, string> = {
+  1: 'pitcher',
+  2: 'catcher',
+  3: 'first base',
+  4: 'second base',
+  5: 'third base',
+  6: 'shortstop',
+  7: 'left field',
+  8: 'center field',
+  9: 'right field',
+  10: 'extra fielder',
+};
+export const MAX_FIELDERS_PER_PLAY = 5;
+
 export interface BookPlayInput {
   result: BookResult;
   /** Where the batter ends up. Left out, it follows the result. */
@@ -38,6 +56,13 @@ export interface BookPlayInput {
   rbi?: number | null;
   /** Errors charged to the fielding team on this play. Left out, an error result is one error. */
   errors?: number;
+  /**
+   * Who handled the ball, by position number, in order (6 then 3 is shortstop to first base). On a hit it is where the
+   * ball went; on an error, who made it. Optional everywhere.
+   */
+  fielders?: number[];
+  /** How the ball was hit, for outs. */
+  ball?: BallType | null;
 }
 
 export interface BookEvent extends BookPlayInput {
@@ -48,6 +73,8 @@ export interface BookEvent extends BookPlayInput {
   moves: RunnerMove[];
   rbi: number | null;
   errors: number;
+  fielders: number[];
+  ball: BallType | null;
 }
 
 export const MAX_ERRORS_PER_PLAY = 4;
@@ -153,6 +180,11 @@ export interface ReplayPa {
   runsOnPlay: number;
   rbi: number;
   errors: number;
+  fielders: number[];
+  ball: BallType | null;
+  /** Scorebook shorthand for the play (6-3, F8, K, E6) and the same thing in plain words. */
+  notation: string;
+  text: string;
 }
 
 export interface ReplayState {
@@ -301,6 +333,9 @@ export function replay(
       runsOnPlay: runs,
       rbi: 0,
       errors,
+      fielders: event.fielders,
+      ball: event.ball,
+      ...describePlay(event.result, event.fielders, event.ball),
     };
     pas.push(pa);
     byId.set(pa.id, pa);
@@ -406,7 +441,7 @@ function ordinal(base: Base): string {
 export function completeInput(
   input: BookPlayInput,
   basesBefore: ReadonlyArray<unknown>,
-): { batterTo: Dest; moves: RunnerMove[]; rbi: number | null; errors: number } {
+): { batterTo: Dest; moves: RunnerMove[]; rbi: number | null; errors: number; fielders: number[]; ball: BallType | null } {
   if (!isBookResult(input.result)) throw new ScorebookError('Pick a play result');
   const batterTo = input.batterTo === undefined ? defaultBatterTo(input.result) : input.batterTo;
   if (!isDest(batterTo)) throw new ScorebookError('The batter has to end on a base, score, or be out');
@@ -435,5 +470,94 @@ export function completeInput(
   if (!Number.isInteger(errors) || errors < 0 || errors > MAX_ERRORS_PER_PLAY) {
     throw new ScorebookError(`Errors must be a whole number from 0 to ${MAX_ERRORS_PER_PLAY}`);
   }
-  return { batterTo, moves, rbi, errors };
+  const looked = checkFielders(input.fielders, input.ball);
+  // A strikeout or walk has nobody to credit.
+  const none = input.result === 'strikeout' || input.result === 'walk';
+  return {
+    batterTo,
+    moves,
+    rbi,
+    errors,
+    fielders: none ? [] : looked.fielders,
+    ball: none || looked.fielders.length === 0 ? null : looked.ball,
+  };
+}
+
+function positionName(n: number): string {
+  return POSITION_NAMES[n] ?? `position ${n}`;
+}
+
+function chain(fielders: number[]): string {
+  return fielders.map(positionName).join(' to ');
+}
+
+/** Turns a play into scorebook shorthand (6-3, F8) and plain words ("Grounded out, shortstop to first base"). */
+export function describePlay(
+  result: BookResult,
+  fielders: number[],
+  ball: BallType | null,
+): { notation: string; text: string } {
+  const last = fielders.length ? fielders[fielders.length - 1] : null;
+  const list = fielders.length ? fielders.join('-') : '';
+  switch (result) {
+    case 'single':
+    case 'double':
+    case 'triple':
+    case 'homer': {
+      const names = { single: 'Single', double: 'Double', triple: 'Triple', homer: 'Home run' } as const;
+      const short = { single: '1B', double: '2B', triple: '3B', homer: 'HR' } as const;
+      return {
+        notation: short[result],
+        text: fielders.length ? `${names[result]} to ${positionName(fielders[0])}` : names[result],
+      };
+    }
+    case 'walk':
+      return { notation: 'BB', text: 'Walk' };
+    case 'strikeout':
+      return { notation: 'K', text: 'Struck out' };
+    case 'out':
+    case 'sac_fly': {
+      const sac = result === 'sac_fly';
+      if (last === null) return { notation: sac ? 'SF' : 'Out', text: sac ? 'Sacrifice fly' : 'Out' };
+      const kind = ball ?? (fielders.length === 1 && last >= 7 ? 'fly' : 'ground');
+      if (sac) return { notation: `SF${last}`, text: `Sacrifice fly to ${positionName(last)}` };
+      if (kind === 'fly') return { notation: `F${last}`, text: `Flew out to ${positionName(last)}` };
+      if (kind === 'line') return { notation: `L${last}`, text: `Lined out to ${positionName(last)}` };
+      return fielders.length === 1
+        ? { notation: `${last}U`, text: `Grounded out, ${positionName(last)} unassisted` }
+        : { notation: list, text: `Grounded out, ${chain(fielders)}` };
+    }
+    case 'double_play':
+      return {
+        notation: list || 'DP',
+        text: fielders.length ? `Double play, ${chain(fielders)}` : 'Double play',
+      };
+    case 'fielders_choice':
+      return {
+        notation: fielders.length ? `FC ${list}` : 'FC',
+        text: fielders.length ? `Fielder’s choice, ${chain(fielders)}` : 'Fielder’s choice',
+      };
+    case 'error':
+      return {
+        notation: fielders.length ? `E${fielders[0]}` : 'E',
+        text: fielders.length ? `Reached on an error by the ${positionName(fielders[0])}` : 'Reached on an error',
+      };
+  }
+}
+
+export function checkFielders(fielders: unknown, ball: unknown): { fielders: number[]; ball: BallType | null } {
+  let list: number[] = [];
+  if (fielders !== undefined && fielders !== null) {
+    if (!Array.isArray(fielders) || fielders.length > MAX_FIELDERS_PER_PLAY) {
+      throw new ScorebookError(`Fielders must be a list of up to ${MAX_FIELDERS_PER_PLAY} positions`);
+    }
+    list = fielders.map((f) => Number(f));
+    if (list.some((f) => !Number.isInteger(f) || f < 1 || f > 10)) {
+      throw new ScorebookError('Fielders must be positions 1 to 10');
+    }
+  }
+  if (ball !== undefined && ball !== null && !(BALL_TYPES as readonly unknown[]).includes(ball)) {
+    throw new ScorebookError('The ball was hit on the ground, in the air or on a line');
+  }
+  return { fielders: list, ball: (ball ?? null) as BallType | null };
 }

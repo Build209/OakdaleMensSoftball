@@ -2281,6 +2281,9 @@ export class LeagueStore {
       );
       CREATE INDEX IF NOT EXISTS idx_events_game ON game_events (gameId);
     `);
+    const columns = (this.db.prepare('PRAGMA table_info(game_events)').all() as Array<{ name: string }>).map((c) => c.name);
+    if (!columns.includes('fielders')) this.db.exec("ALTER TABLE game_events ADD COLUMN fielders TEXT NOT NULL DEFAULT '[]'");
+    if (!columns.includes('ball')) this.db.exec('ALTER TABLE game_events ADD COLUMN ball TEXT');
   }
 
   // ---- Scorebook: plays with runners, replayed to give the score ----
@@ -2297,6 +2300,8 @@ export class LeagueStore {
       moves: string;
       rbi: number | null;
       errors: number;
+      fielders: string;
+      ball: string | null;
     }>;
     return rows.map((row) => ({
       id: row.id,
@@ -2307,6 +2312,8 @@ export class LeagueStore {
       moves: JSON.parse(row.moves) as RunnerMove[],
       rbi: row.rbi,
       errors: row.errors,
+      fielders: JSON.parse(row.fielders || '[]') as number[],
+      ball: (row.ball as BookEvent['ball']) ?? null,
     }));
   }
 
@@ -2446,10 +2453,10 @@ export class LeagueStore {
         const done = completeInput(input, state.bases);
         this.db
           .prepare(
-            `INSERT INTO game_events (gameId, batterId, teamId, result, batterTo, moves, rbi, errors, createdAt)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO game_events (gameId, batterId, teamId, result, batterTo, moves, rbi, errors, fielders, ball, createdAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
-          .run(gameId, batter.id, teamId, input.result, String(done.batterTo), JSON.stringify(done.moves), done.rbi, done.errors, new Date().toISOString());
+          .run(gameId, batter.id, teamId, input.result, String(done.batterTo), JSON.stringify(done.moves), done.rbi, done.errors, JSON.stringify(done.fielders), done.ball, new Date().toISOString());
         this.rebuildFromEvents(game, userId); // replays, so a play that cannot happen rolls everything back
       });
       tx();
@@ -2471,8 +2478,8 @@ export class LeagueStore {
         const before = replayBook(events.slice(0, index), this.bookTeams(game)).state;
         const done = completeInput(input, before.bases);
         this.db
-          .prepare('UPDATE game_events SET result = ?, batterTo = ?, moves = ?, rbi = ?, errors = ? WHERE id = ? AND gameId = ?')
-          .run(input.result, String(done.batterTo), JSON.stringify(done.moves), done.rbi, done.errors, eventId, gameId);
+          .prepare('UPDATE game_events SET result = ?, batterTo = ?, moves = ?, rbi = ?, errors = ?, fielders = ?, ball = ? WHERE id = ? AND gameId = ?')
+          .run(input.result, String(done.batterTo), JSON.stringify(done.moves), done.rbi, done.errors, JSON.stringify(done.fielders), done.ball, eventId, gameId);
         this.rebuildFromEvents(game, userId);
       });
       tx();

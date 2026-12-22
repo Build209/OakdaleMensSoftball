@@ -69,8 +69,11 @@ export interface BookMove {
   from: 1 | 2 | 3;
   to: BookDest;
 }
+export type BookBall = 'ground' | 'fly' | 'line';
 export interface BookPlayInput {
   result: BookResult;
+  fielders?: number[];
+  ball?: BookBall | null;
   batterTo?: BookDest;
   moves?: BookMove[];
   rbi?: number | null;
@@ -96,6 +99,11 @@ export interface ScorebookPa {
   runsOnPlay: number;
   rbi: number;
   errors: number;
+  fielders: number[];
+  ball: BookBall | null;
+  /** Scorebook shorthand (6-3, F8, K) and the same play in plain words. */
+  notation: string;
+  text: string;
 }
 export interface ScorebookView {
   inning: number;

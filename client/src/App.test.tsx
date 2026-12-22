@@ -843,6 +843,10 @@ describe('App', () => {
       runsOnPlay: 0,
       rbi: 0,
       errors: 0,
+      fielders: [] as number[],
+      ball: null,
+      notation: '1B',
+      text: 'Single',
       ...extra,
     });
     function book(pas: ReturnType<typeof pa>[], bases: Array<{ paId: number; batterId: string; name: string } | null>) {
@@ -943,6 +947,54 @@ describe('App', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Undo last play' }));
       await waitFor(() => expect(posts).toHaveLength(2));
       expect(posts[1].url).toMatch(/\/scorebook\/undo$/);
+    });
+
+    it('asks who made an out, lets the scorer pick positions, and sends them in order', async () => {
+      window.history.replaceState({}, '', '/games/g1');
+      const posts = stub(liveGameWith(book([], [null, null, null])), liveGameWith(book([], [null, null, null])));
+      renderApp();
+      fireEvent.click(await screen.findByRole('button', { name: 'Record Out' }));
+      expect(await screen.findByText(/Who made the play/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Shortstop' }));
+      fireEvent.click(screen.getByRole('button', { name: 'First base' }));
+      expect(screen.getByText('Shortstop → First base')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Save play' }));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0].body).toMatchObject({ result: 'out', fielders: [6, 3] });
+    });
+
+    it('lets the scorer skip the fielders, and a strikeout never asks', async () => {
+      window.history.replaceState({}, '', '/games/g1');
+      const posts = stub(liveGameWith(book([], [null, null, null])), liveGameWith(book([], [null, null, null])));
+      renderApp();
+      fireEvent.click(await screen.findByRole('button', { name: 'Record Out' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Save without fielders' }));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0].body).toMatchObject({ result: 'out', fielders: [] });
+    });
+
+    it('uses the list of positions too', async () => {
+      window.history.replaceState({}, '', '/games/g1');
+      const posts = stub(liveGameWith(book([], [null, null, null])), liveGameWith(book([], [null, null, null])));
+      renderApp();
+      fireEvent.click(await screen.findByRole('button', { name: 'Record Out' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Center field (list)' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Fly ball' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save play' }));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0].body).toMatchObject({ result: 'out', fielders: [8], ball: 'fly' });
+    });
+
+    it('shows plays in plain words on the grid', async () => {
+      window.history.replaceState({}, '', '/games/g1');
+      const g = liveGameWith(
+        book([pa(1, { result: 'out', out: true, outNumber: 1, reached: 0, fielders: [6, 3], notation: '6-3', text: 'Grounded out, shortstop to first base' })], [null, null, null]),
+      );
+      g.scoring.canScore = false;
+      stub(g, g);
+      renderApp();
+      expect(await screen.findByLabelText('Batter 1, inning 1: Grounded out, shortstop to first base')).toBeInTheDocument();
     });
 
     it('shows spectators the scorebook but no buttons', async () => {
