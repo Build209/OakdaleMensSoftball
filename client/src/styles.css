@@ -269,6 +269,15 @@ body {
   justify-content: center;
   z-index: 100;
   padding: 1rem;
+  /* A tall popup (the profile form) must scroll on a short phone screen instead of being cut off. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* The page behind a popup stays still while the popup scrolls. */
+body:has(.modal-backdrop) {
+  overflow: hidden;
 }
 
 .modal {
@@ -278,6 +287,11 @@ body {
   max-width: 360px;
   padding: 1.5rem;
   position: relative;
+  margin: auto;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
 }
 
